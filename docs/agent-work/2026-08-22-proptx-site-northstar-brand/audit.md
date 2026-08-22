@@ -22,6 +22,7 @@
 - Site access pre-deploy: owner-only custom policy; one allowed account, zero groups, zero external visitors.
 - A transient full-disk error interrupted one rebuild after the fixes. Stopping the preview released space; the complete test/build gate then passed cleanly.
 - Hosted version 2 returned 9 live listings but 0 images. That proved `MediaCategory` / `ImageSizeDescription` was not a viable live projection for this feed; the implementation was corrected to mirror Northstar's URL-variant Media selection and must be redeployed before completion.
+- Hosted version 3 deployed successfully from commit `f0631802a3fca6c87e5635cb95e1a95a3d3e7db8` with environment revision 1. Authenticated shape check still returned `mode: live`, 9 listings, and 0 HTTPS image URLs. Anonymous page and API access remain 401. The remaining problem is unresolved and requires a narrow upstream Media status/count diagnostic.
 
 ## Changelog Notes
 

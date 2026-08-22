@@ -1,6 +1,6 @@
 # PropTx Site — Northstar Brand + Listing Photos
 
-Status: approved
+Status: waiting
 
 ## Objective
 
@@ -41,4 +41,4 @@ Overrides: none.
 
 ## Next Entrypoint
 
-Commit/push the approved source, save a Site version, and deploy privately.
+Diagnose the live PropTx Media response without exposing listing details or credentials. Version 3 is deployed and returns 9 live listings but 0 non-null `imageUrl` values; do not call the photo work complete until the hosted count is nonzero or the upstream limitation is proven.
