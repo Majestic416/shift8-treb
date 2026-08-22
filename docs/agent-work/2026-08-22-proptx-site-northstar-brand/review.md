@@ -83,3 +83,7 @@ The reviewer approved the price-integrity fix and the final boundary/consent/pho
 ## Hosted Media Diagnostic Review — APPROVE
 
 After version 5 exposed AMPRE's HTTP 400 response to the lab's unsupported preferred-photo sort, the route was aligned to Northstar's accepted `$orderby=Order` contract while preserving local preferred-photo ranking. The reviewer approved the focused fix after the full green gate.
+
+## Hosted OData Encoding Review — APPROVE
+
+The exact-shape probe then isolated AMPRE's rejection of percent-encoded OData option names. The reviewer approved literal `$filter`, `$select`, `$orderby`, and `$top` names with only the escaped filter expression encoded, plus a `%24` regression guard.

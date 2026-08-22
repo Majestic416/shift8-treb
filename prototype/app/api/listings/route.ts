@@ -146,14 +146,10 @@ export async function fetchPreferredImages(
   const keys = listings.map((listing) => listing.id).filter((key) => key.length > 0 && key.length <= 128).slice(0, 6);
   if (keys.length === 0) return new Map();
   const rowsByListing = await Promise.all(keys.map(async (key) => {
-    const parameters = new URLSearchParams({
-      "$filter": `ResourceRecordKey eq '${key.replaceAll("'", "''")}'`,
-      "$select": "ResourceRecordKey,MediaURL,Order,PreferredPhotoYN",
-      "$orderby": "Order",
-      "$top": "100",
-    });
+    const filter = encodeURIComponent(`ResourceRecordKey eq '${key.replaceAll("'", "''")}'`);
+    const query = `$filter=${filter}&$select=ResourceRecordKey,MediaURL,Order,PreferredPhotoYN&$orderby=Order&$top=100`;
     try {
-      const response = await fetchImplementation(`${mediaBaseUrl.toString()}?${parameters.toString()}`, {
+      const response = await fetchImplementation(`${mediaBaseUrl.toString()}?${query}`, {
         headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
         cache: "no-store",
         signal: AbortSignal.timeout(timeoutMs),

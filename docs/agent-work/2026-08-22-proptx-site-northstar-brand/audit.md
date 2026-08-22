@@ -49,3 +49,4 @@ Northstar visual identity and preferred PropTx listing photos are now applied to
 - `npm test`: pass — 28 unit tests, production build, and 3 rendered/API tests.
 - `git diff --check`: pass.
 - Hosted version 5 confirmed 9 active and 9 closed VOW rows but zero images. A sanitized direct probe proved the DLA credential returns 80 HTTPS Media rows for a sampled active key; the same probe reproduced HTTP 400 only when the lab added `PreferredPhotoYN desc` to `$orderby`. The route now uses Northstar's accepted `$orderby=Order` and retains local preferred-photo ranking.
+- A follow-up exact-shape probe isolated a second rejection: `URLSearchParams` encoded OData option names as `%24filter` / `%24orderby` and AMPRE returned 400, while literal `$filter` / `$orderby=Order` returned 200 with the same 80 rows. The route now preserves literal dollar-prefixed option names and encodes only the filter expression.
