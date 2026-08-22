@@ -43,12 +43,15 @@ test("API falls back to a strict synthetic response without a credential", async
 });
 
 test("starter preview code and dependency are removed", async () => {
-  const [page, layout, packageJson] = await Promise.all([
+  const [page, layout, explorer, packageJson] = await Promise.all([
     readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/layout.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/components/listing-explorer.tsx", import.meta.url), "utf8"),
     readFile(new URL("../package.json", import.meta.url), "utf8"),
   ]);
   assert.match(page, /ListingExplorer/);
   assert.match(layout, /PropTx Lab/);
+  assert.match(explorer, /fetchPriority="high"/);
+  assert.match(explorer, /loading="lazy" decoding="async"/);
   assert.doesNotMatch(page + layout + packageJson, /codex-preview|react-loading-skeleton|SkeletonPreview/);
 });

@@ -87,3 +87,20 @@ After version 5 exposed AMPRE's HTTP 400 response to the lab's unsupported prefe
 ## Hosted OData Encoding Review — APPROVE
 
 The exact-shape probe then isolated AMPRE's rejection of percent-encoded OData option names. The reviewer approved literal `$filter`, `$select`, `$orderby`, and `$top` names with only the escaped filter expression encoded, plus a `%24` regression guard.
+
+## Phase 5 Plan Review 1 — FIX FIRST
+
+- Define the global batch `$top`, ordered de-duplication, and key-length/cap rules.
+- Distinguish row-level partial success from total batch failure.
+- Enumerate every image-variant fallback.
+- Record a reproducible hosted latency baseline.
+
+The plan was corrected for every finding.
+
+## Phase 5 Plan Review 2 — APPROVE
+
+The reviewer approved the single bounded Media batch, deterministic 960px selection, loading hints, failure model, and median-of-three performance gate.
+
+## Phase 5 Diff Review — APPROVE
+
+The fresh reviewer found no remaining issue in batching, bounds, consent, credential isolation, fail-soft behavior, variant ranking, loading hints, or tests. The exact-copy lint/test/build results and clean workspace diff check were accepted.

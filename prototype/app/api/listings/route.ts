@@ -92,14 +92,25 @@ function mediaOrder(value: unknown): number {
   return Number.MAX_SAFE_INTEGER;
 }
 
-function imageVariantSize(url: string): number {
+const TARGET_IMAGE_WIDTH = 960;
+
+function imageVariantSize(url: string): number | null {
   const match = url.match(/rs:fit:(\d+):\d+/);
-  return match ? Number(match[1]) : Number.MAX_SAFE_INTEGER;
+  return match ? Number(match[1]) : null;
+}
+
+function betterVariant(candidate: number | null, current: number | null): boolean {
+  if (candidate === null) return false;
+  if (current === null) return true;
+  const candidateAbove = candidate >= TARGET_IMAGE_WIDTH;
+  const currentAbove = current >= TARGET_IMAGE_WIDTH;
+  if (candidateAbove !== currentAbove) return candidateAbove;
+  return candidateAbove ? candidate < current : candidate > current;
 }
 
 export function selectPreferredImages(rows: unknown[], requestedKeys: string[]): Map<string, string> {
   const requested = new Set(requestedKeys);
-  type PhotoCandidate = { url: string; preferred: boolean; order: number; size: number; sequence: number };
+  type PhotoCandidate = { url: string; preferred: boolean; order: number; size: number | null; sequence: number };
   const grouped = new Map<string, Map<string, PhotoCandidate>>();
 
   rows.forEach((value, sequence) => {
@@ -117,7 +128,7 @@ export function selectPreferredImages(rows: unknown[], requestedKeys: string[]):
     if (!existing) {
       photos.set(basePath, { url, preferred, order, size, sequence });
     } else {
-      if (size > existing.size) {
+      if (betterVariant(size, existing.size)) {
         existing.url = url;
         existing.size = size;
       }
@@ -130,7 +141,7 @@ export function selectPreferredImages(rows: unknown[], requestedKeys: string[]):
   const selected = new Map<string, string>();
   for (const [key, photos] of grouped) {
     const candidates = [...photos.values()];
-    candidates.sort((a, b) => Number(b.preferred) - Number(a.preferred) || a.order - b.order || b.size - a.size || a.sequence - b.sequence);
+    candidates.sort((a, b) => Number(b.preferred) - Number(a.preferred) || a.order - b.order || a.sequence - b.sequence);
     selected.set(key, candidates[0].url);
   }
   return selected;
@@ -143,25 +154,32 @@ export async function fetchPreferredImages(
   fetchImplementation: typeof fetch,
   timeoutMs: number,
 ): Promise<Map<string, string>> {
-  const keys = listings.map((listing) => listing.id).filter((key) => key.length > 0 && key.length <= 128).slice(0, 6);
+  const keys: string[] = [];
+  const seen = new Set<string>();
+  for (const listing of listings) {
+    const key = listing.id;
+    if (!key || key.length > 128 || seen.has(key)) continue;
+    seen.add(key);
+    keys.push(key);
+    if (keys.length === 12) break;
+  }
   if (keys.length === 0) return new Map();
-  const rowsByListing = await Promise.all(keys.map(async (key) => {
-    const filter = encodeURIComponent(`ResourceRecordKey eq '${key.replaceAll("'", "''")}'`);
-    const query = `$filter=${filter}&$select=ResourceRecordKey,MediaURL,Order,PreferredPhotoYN&$orderby=Order&$top=100`;
-    try {
-      const response = await fetchImplementation(`${mediaBaseUrl.toString()}?${query}`, {
-        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
-        cache: "no-store",
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-      if (!response.ok) return [];
-      const payload = await response.json() as { value?: unknown[] };
-      return Array.isArray(payload.value) ? payload.value : [];
-    } catch {
-      return [];
-    }
-  }));
-  return selectPreferredImages(rowsByListing.flat(), keys);
+  const clauses = keys.map((key) => `ResourceRecordKey eq '${key.replaceAll("'", "''")}'`);
+  const filter = encodeURIComponent(clauses.join(" or "));
+  const top = Math.min(keys.length * 100, 1200);
+  const query = `$filter=${filter}&$select=ResourceRecordKey,MediaURL,Order,PreferredPhotoYN&$orderby=Order&$top=${top}`;
+  try {
+    const response = await fetchImplementation(`${mediaBaseUrl.toString()}?${query}`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+      cache: "no-store",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!response.ok) return new Map();
+    const payload = await response.json() as { value?: unknown[] };
+    return selectPreferredImages(Array.isArray(payload.value) ? payload.value : [], keys);
+  } catch {
+    return new Map();
+  }
 }
 
 function demoPayload() {
@@ -223,15 +241,13 @@ export async function fetchPublicListings(
   const listings = [...activeListings, ...closedListings];
   if (!mediaBaseUrl) return { mode: "live" as const, listings };
   const resolvedMediaToken = mediaToken(environment, idxToken);
-  const [activeImages, closedImages] = await Promise.all([
-    fetchPreferredImages(activeListings, resolvedMediaToken, mediaBaseUrl, fetchImplementation, timeoutMs),
-    fetchPreferredImages(closedListings, resolvedMediaToken, mediaBaseUrl, fetchImplementation, timeoutMs),
-  ]);
+  const mediaListings = [...activeListings.slice(0, 6), ...closedListings.slice(0, 6)];
+  const images = await fetchPreferredImages(mediaListings, resolvedMediaToken, mediaBaseUrl, fetchImplementation, timeoutMs);
   return {
     mode: "live" as const,
     listings: listings.map((listing) => ({
       ...listing,
-      imageUrl: activeImages.get(listing.id) ?? closedImages.get(listing.id) ?? null,
+      imageUrl: images.get(listing.id) ?? null,
     })),
   };
 }

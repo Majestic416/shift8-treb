@@ -106,8 +106,10 @@ test("IDX, VOW, and Media requests use separate credentials and bounded projecti
     const url = String(input);
     calls.push({ url, authorization: new Headers(init?.headers).get("authorization") || "" });
     if (url.includes("/odata/Media")) {
-      const key = (new URL(url).searchParams.get("$filter") ?? "").includes("S100") ? "S100" : "T100";
-      return Response.json({ value: [mediaRow({ ResourceRecordKey: key, MediaURL: `https://images.example.test/${key}.jpg` })] });
+      return Response.json({ value: [
+        mediaRow({ ResourceRecordKey: "T100", MediaURL: "https://images.example.test/T100.jpg" }),
+        mediaRow({ ResourceRecordKey: "S100", MediaURL: "https://images.example.test/S100.jpg" }),
+      ] });
     }
     const filter = new URL(url).searchParams.get("$filter") ?? "";
     return filter.includes("Closed") ? propertyResponse([validClosed]) : propertyResponse();
@@ -146,7 +148,7 @@ test("VOW consent rejection omits the row and its key from Media", async () => {
   }) as typeof fetch;
   const result = await fetchPublicListings({ PROPTX_IDX_TOKEN: "idx", PROPTX_VOW_TOKEN: "vow", PROPTX_DLA_TOKEN: "dla" }, fetchMock);
   assert.equal(result.listings.length, 2);
-  assert.equal(mediaFilters.length, 2);
+  assert.equal(mediaFilters.length, 1);
   assert.doesNotMatch(mediaFilters.join(" "), /REJECTED-SOLD/);
 });
 
@@ -202,37 +204,61 @@ test("Media credential precedence is dedicated, then DLA, then VOW, then IDX", a
   }
 });
 
-test("photo pulls are capped at six active and six closed listings", async () => {
-  const mediaFilters: string[] = [];
+test("one Media batch is capped at six active and six closed listings", async () => {
+  const mediaUrls: string[] = [];
   const active = Array.from({ length: 9 }, (_, index) => ({ ...validRaw, ListingKey: `A${index}` }));
   const closed = Array.from({ length: 9 }, (_, index) => ({ ...validClosed, ListingKey: `S${index}` }));
   const fetchMock = (async (input: string | URL | Request) => {
     const url = String(input);
     if (url.includes("/odata/Media")) {
-      mediaFilters.push(new URL(url).searchParams.get("$filter") ?? "");
+      mediaUrls.push(url);
       return Response.json({ value: [] });
     }
     return (new URL(url).searchParams.get("$filter") ?? "").includes("Closed") ? propertyResponse(closed) : propertyResponse(active);
   }) as typeof fetch;
   const result = await fetchPublicListings({ PROPTX_IDX_TOKEN: "idx", PROPTX_VOW_TOKEN: "vow", PROPTX_DLA_TOKEN: "dla" }, fetchMock);
   assert.equal(result.listings.length, 18);
-  assert.equal(mediaFilters.length, 12);
-  assert.deepEqual(mediaFilters, [...Array.from({ length: 6 }, (_, index) => `ResourceRecordKey eq 'A${index}'`), ...Array.from({ length: 6 }, (_, index) => `ResourceRecordKey eq 'S${index}'`)]);
+  assert.equal(mediaUrls.length, 1);
+  assert.equal(new URL(mediaUrls[0]).searchParams.get("$filter"), [...Array.from({ length: 6 }, (_, index) => `ResourceRecordKey eq 'A${index}'`), ...Array.from({ length: 6 }, (_, index) => `ResourceRecordKey eq 'S${index}'`)].join(" or "));
+  assert.equal(new URL(mediaUrls[0]).searchParams.get("$top"), "1200");
 });
 
-test("media selection accepts only requested HTTPS rows and ranks preferred, order, then resolution", () => {
+test("media selection chooses the physical photo before its exact 960px variant", () => {
   const result = selectPreferredImages([
     mediaRow({ MediaURL: "http://images.example.test/http.jpg", PreferredPhotoYN: true, Order: 0 }),
     mediaRow({ ResourceRecordKey: "NOT-REQUESTED", MediaURL: "https://images.example.test/other.jpg" }),
     mediaRow({ MediaURL: "https://images.example.test/order-zero.jpg", PreferredPhotoYN: false, Order: 0 }),
     mediaRow({ MediaURL: "https://images.example.test/rs:fit:240:180/preferred.jpg", PreferredPhotoYN: true, Order: 2 }),
+    mediaRow({ MediaURL: "https://images.example.test/rs:fit:960:720/preferred.jpg", PreferredPhotoYN: false, Order: 4 }),
     mediaRow({ MediaURL: "https://images.example.test/rs:fit:1920:1440/preferred.jpg", PreferredPhotoYN: false, Order: 4 }),
+    mediaRow({ MediaURL: "https://images.example.test/rs:fit:3840:2880/preferred.jpg", PreferredPhotoYN: false, Order: 4 }),
     mediaRow({ MediaURL: "https://images.example.test/rs:fit:1920:1440/preferred-late.jpg", PreferredPhotoYN: true, Order: 9 }),
   ], ["T100"]);
-  assert.deepEqual([...result], [["T100", "https://images.example.test/rs:fit:1920:1440/preferred.jpg"]]);
+  assert.deepEqual([...result], [["T100", "https://images.example.test/rs:fit:960:720/preferred.jpg"]]);
 });
 
-test("per-listing Media pull escapes apostrophes, is bounded, and omits rejected listing keys", async () => {
+test("media variant fallback is smallest above, then largest below, then unknown", () => {
+  const smallestAbove = selectPreferredImages([
+    mediaRow({ MediaURL: "https://images.example.test/rs:fit:3840:2880/photo.jpg" }),
+    mediaRow({ MediaURL: "https://images.example.test/rs:fit:1920:1440/photo.jpg" }),
+  ], ["T100"]);
+  assert.equal(smallestAbove.get("T100"), "https://images.example.test/rs:fit:1920:1440/photo.jpg");
+
+  const largestBelow = selectPreferredImages([
+    mediaRow({ MediaURL: "https://images.example.test/rs:fit:240:180/photo.jpg" }),
+    mediaRow({ MediaURL: "https://images.example.test/rs:fit:640:480/photo.jpg" }),
+  ], ["T100"]);
+  assert.equal(largestBelow.get("T100"), "https://images.example.test/rs:fit:640:480/photo.jpg");
+
+  const knownBeforeUnknown = selectPreferredImages([
+    mediaRow({ MediaURL: "https://images.example.test/photo.jpg" }),
+    mediaRow({ MediaURL: "https://images.example.test/rs:fit:240:180/photo.jpg" }),
+  ], ["T100"]);
+  assert.equal(knownBeforeUnknown.get("T100"), "https://images.example.test/rs:fit:240:180/photo.jpg");
+  assert.equal(selectPreferredImages([mediaRow({ MediaURL: "https://images.example.test/photo.jpg" })], ["T100"]).get("T100"), "https://images.example.test/photo.jpg");
+});
+
+test("one-key Media batch escapes apostrophes, uses top 100, and omits rejected listing keys", async () => {
   let mediaUrl = "";
   const validWithQuote = { ...validRaw, ListingKey: "T'100" };
   const rejected = { ...validRaw, ListingKey: "REJECTED-KEY", InternetEntireListingDisplayYN: false };
@@ -251,31 +277,33 @@ test("per-listing Media pull escapes apostrophes, is bounded, and omits rejected
   assert.match(mediaUrl, /\$top=100/);
 });
 
-test("Media pulls are capped at six consent-eligible listings", async () => {
-  const mediaFilters: string[] = [];
+test("active-only Media batch is capped at six consent-eligible listings with global top 600", async () => {
+  const mediaUrls: string[] = [];
   const records = Array.from({ length: 9 }, (_, index) => ({ ...validRaw, ListingKey: `T${index}` }));
   const fetchMock = (async (input: string | URL | Request) => {
     const url = String(input);
     if (!url.includes("/odata/Media")) return propertyResponse(records);
-    mediaFilters.push(new URL(url).searchParams.get("$filter") ?? "");
+    mediaUrls.push(url);
     return Response.json({ value: [] });
   }) as typeof fetch;
   const result = await fetchPublicListings({ PROPTX_IDX_TOKEN: secret }, fetchMock);
   assert.equal(result.mode, "live");
   assert.equal(result.listings.length, 9);
-  assert.equal(mediaFilters.length, 6);
-  assert.deepEqual(mediaFilters, Array.from({ length: 6 }, (_, index) => `ResourceRecordKey eq 'T${index}'`));
+  assert.equal(mediaUrls.length, 1);
+  assert.equal(new URL(mediaUrls[0]).searchParams.get("$filter"), Array.from({ length: 6 }, (_, index) => `ResourceRecordKey eq 'T${index}'`).join(" or "));
+  assert.equal(new URL(mediaUrls[0]).searchParams.get("$top"), "600");
 });
 
-test("one Media failure does not discard photos from another listing", async () => {
+test("row-level Media gaps preserve photos for other requested listings", async () => {
   const second = { ...validRaw, ListingKey: "T200", UnparsedAddress: "200 Test Street" };
   const fetchMock = (async (input: string | URL | Request) => {
     const url = String(input);
     if (!url.includes("/odata/Media")) return propertyResponse([validRaw, second]);
-    const filter = new URL(url).searchParams.get("$filter") ?? "";
-    return filter.includes("T100")
-      ? new Response("unavailable", { status: 503 })
-      : Response.json({ value: [mediaRow({ ResourceRecordKey: "T200", MediaURL: "https://images.example.test/second.jpg" })] });
+    return Response.json({ value: [
+      mediaRow({ ResourceRecordKey: "T200", MediaURL: "https://images.example.test/second.jpg" }),
+      mediaRow({ ResourceRecordKey: "UNREQUESTED", MediaURL: "https://images.example.test/unrequested.jpg" }),
+      mediaRow({ ResourceRecordKey: "T100", MediaURL: "http://images.example.test/invalid.jpg" }),
+    ] });
   }) as typeof fetch;
   const result = await fetchPublicListings({ PROPTX_IDX_TOKEN: secret }, fetchMock);
   assert.equal(result.mode, "live");
@@ -356,6 +384,22 @@ test("direct media helper rejects overlong keys before a request", async () => {
   const result = await fetchPreferredImages([{ id: "x".repeat(129) }], secret, new URL("https://query.ampre.ca/odata/Media"), (async () => { called = true; return Response.json({ value: [] }); }) as typeof fetch, 5);
   assert.equal(called, false);
   assert.equal(result.size, 0);
+});
+
+test("direct Media batching de-duplicates keys in order and caps twelve unique keys at top 1200", async () => {
+  let mediaUrl = "";
+  const listings = [
+    { id: "A" },
+    { id: "A" },
+    ...Array.from({ length: 14 }, (_, index) => ({ id: `K${index}` })),
+  ];
+  await fetchPreferredImages(listings, secret, new URL("https://query.ampre.ca/odata/Media"), (async (input) => {
+    mediaUrl = String(input);
+    return Response.json({ value: [] });
+  }) as typeof fetch, 5);
+  const parsed = new URL(mediaUrl);
+  assert.equal(parsed.searchParams.get("$top"), "1200");
+  assert.equal(parsed.searchParams.get("$filter"), ["ResourceRecordKey eq 'A'", ...Array.from({ length: 11 }, (_, index) => `ResourceRecordKey eq 'K${index}'`)].join(" or "));
 });
 
 test("stalled Property request is aborted and falls back", async () => {

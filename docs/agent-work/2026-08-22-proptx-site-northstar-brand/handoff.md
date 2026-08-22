@@ -1,6 +1,6 @@
 # PropTx Site — Northstar Brand + Listing Photos
 
-Status: completed
+Status: working
 
 ## Objective
 
@@ -44,4 +44,4 @@ Overrides: none.
 
 ## Next Entrypoint
 
-Completed on Site version 7. The owner-only live API returns 9 active IDX rows, 2 sold plus 7 leased VOW rows, and 12 listings with HTTPS photos. Anonymous page and API requests remain 401.
+Phase 5: improve photo loading without changing the feed/privacy boundary. A sanitized sample showed the selected 3840px variant at about 1.7 MB versus about 153 KB for its 960px variant, while the route also waits on 12 separate Media calls. Implement one bounded batch plus 960px variant selection, then redeploy and verify.

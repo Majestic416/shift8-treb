@@ -87,7 +87,7 @@ export function ListingExplorer({ initialListings }: { initialListings: PublicLi
         <div className="featured-wrap">
           <div className="featured-copy"><span className="status-tag">{selected.status === "Active" ? selected.transactionType : selected.status}</span><p>{selected.propertyType} · {selected.city}</p><h2>{selected.address}</h2><div className="featured-facts"><strong>{money(selected)}</strong><span>{facts(selected)}</span></div></div>
           <div className={`hero-visual ${tones[Math.max(0, listings.findIndex((listing) => listing.id === selected.id)) % tones.length]}`}>
-            {selected.imageUrl && !failedImages.has(selected.id) ? <img src={selected.imageUrl} alt={imageAlt(selected)} referrerPolicy="no-referrer" onError={() => markImageFailed(selected.id)} /> : <><span className="visual-label">Northstar selected home</span><div className="sun" /><div className="building building-one" /><div className="building building-two" /></>}
+            {selected.imageUrl && !failedImages.has(selected.id) ? <img src={selected.imageUrl} alt={imageAlt(selected)} decoding="async" fetchPriority="high" referrerPolicy="no-referrer" onError={() => markImageFailed(selected.id)} /> : <><span className="visual-label">Northstar selected home</span><div className="sun" /><div className="building building-one" /><div className="building building-two" /></>}
           </div>
         </div>
       </section>
@@ -103,7 +103,7 @@ export function ListingExplorer({ initialListings }: { initialListings: PublicLi
         </div>
         <div className="listing-grid">
           {visible.map((listing, index) => <article className="listing-card" key={listing.id}>
-            <div className={`listing-art ${tones[index % tones.length]}`}>{listing.imageUrl && !failedImages.has(listing.id) ? <img src={listing.imageUrl} alt={imageAlt(listing)} loading="lazy" referrerPolicy="no-referrer" onError={() => markImageFailed(listing.id)} /> : <><span>{String(index + 1).padStart(2, "0")}</span><div className="mini-building" /></>}<span className="listing-tag">{listing.status === "Active" ? listing.transactionType : listing.status}</span></div>
+            <div className={`listing-art ${tones[index % tones.length]}`}>{listing.imageUrl && !failedImages.has(listing.id) ? <img src={listing.imageUrl} alt={imageAlt(listing)} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => markImageFailed(listing.id)} /> : <><span>{String(index + 1).padStart(2, "0")}</span><div className="mini-building" /></>}<span className="listing-tag">{listing.status === "Active" ? listing.transactionType : listing.status}</span></div>
             <div className="card-body"><div className="card-meta"><span>{listing.propertyType}</span><span>{listing.city}</span></div><h3>{listing.address}</h3><p className="facts">{facts(listing)}</p>
             <div className="card-footer"><strong>{money(listing)}</strong><button aria-label={`Feature ${listing.address}`} onClick={() => selectListing(listing.id)}>View</button></div></div>
           </article>)}

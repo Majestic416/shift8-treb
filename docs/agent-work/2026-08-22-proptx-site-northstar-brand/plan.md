@@ -80,3 +80,25 @@ Michael extended the private-lab comparison to include sold records and reconfir
 9. Configure the owner-only Site with separate `PROPTX_VOW_TOKEN` and `PROPTX_MEDIA_TOKEN` secrets, deploy, and require a sanitized authenticated check with nonzero active, closed, and photo counts. Anonymous page/API access must remain 401.
 
 Phase 4 remains within the declared route, normalizer, UI, test, and packet files plus private hosted environment configuration.
+
+## Phase 5 — Photo Delivery Performance
+
+The live Site now returns photos correctly, but the current route selects the largest feed variant and makes one Media request per displayed key. A sanitized live sample measured 3840px at roughly 1.7 MB, 1920px at 452 KB, and 960px at 153 KB.
+
+1. Preserve the existing six-active plus six-closed cap and credential/consent boundaries, but combine those eligible keys into one literal-OData Media request. De-duplicate keys while retaining active-first order, preserve the 128-character key limit, and set the global `$top` to `min(uniqueKeyCount * 100, 1200)`. This bounds the total response but does not promise exactly 100 rows per key. Keep strict origin allowlisting, apostrophe escaping, literal `$` option names, four-field projection, `$orderby=Order`, timeout, and fail-soft behavior.
+2. Keep physical-photo grouping and preferred/order ranking, but select the 960px `rs:fit` variant when available. Otherwise choose the smallest valid variant above 960px, then the largest below it, then an unknown-size HTTPS fallback. This removes the current automatic 3840px choice without degrading cards to thumbnails.
+3. Mark the featured image high-priority and all remote images async-decoding; keep below-fold card images lazy. Preserve native `<img>`, no-referrer, and broken-image fallback.
+4. With one HTTP request, row-level partial success means missing, invalid, or unrequested rows leave only their corresponding listing on a placeholder. A 4xx, malformed payload, or timeout leaves placeholders for every requested key while preserving all IDX/VOW facts.
+5. Update regression coverage to prove one-key `$top=100`, twelve-unique-key `$top=1200`, de-duplication and ordering, the split cap, rejected-key omission, literal OData names, credential isolation, row-level partial success, total batch failure, and apostrophe safety. Variant tests must prove: exact 960 beats 1920/3840; smallest above 960 wins without exact; largest below wins without a larger variant; unknown size is last resort; and preferred/order picks the physical photo before resolution picks its variant.
+6. Run lint, unit, production-build, and rendered checks. Deploy to the existing owner-only Site and require 18 live records, 12 HTTPS photos, 960px selected variants where offered, and anonymous 401s. Performance gate: compare the median of three warm authenticated `/api/listings` requests on the same hosted environment against the recorded Phase 4 median of 2.049 seconds; the Phase 5 median must be lower.
+
+### Phase 5 Files Touched
+
+- `prototype/app/api/listings/route.ts`
+- `prototype/app/components/listing-explorer.tsx`
+- `prototype/tests/proptx-route.test.ts`
+- `prototype/tests/rendered-html.test.mjs`
+- `docs/agent-work/2026-08-22-proptx-site-northstar-brand/handoff.md`
+- `docs/agent-work/2026-08-22-proptx-site-northstar-brand/plan.md`
+- `docs/agent-work/2026-08-22-proptx-site-northstar-brand/audit.md`
+- `docs/agent-work/2026-08-22-proptx-site-northstar-brand/review.md`

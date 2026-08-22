@@ -54,3 +54,12 @@ Northstar visual identity and preferred PropTx listing photos are now applied to
 - Sanitized authenticated shape: `mode: live`, 18 total, 9 active, 2 sold, 7 leased, 12 with HTTPS images.
 - Runtime secrets `PROPTX_IDX_TOKEN`, `PROPTX_VOW_TOKEN`, and `PROPTX_MEDIA_TOKEN` are present and redacted.
 - Access remains owner-only custom: one allowed account, zero groups, zero external visitors. Anonymous page and API checks both return 401.
+- Phase 5 pre-change performance baseline: three warm authenticated `/api/listings` requests took 1.553s, 2.049s, and 2.198s; median 2.049s on hosted version 7.
+
+## Phase 5 Verification
+
+- One sanitized live-shaped request with six active plus six closed keys returned HTTP 200, 1,200 bounded Media rows, coverage for all 12 keys, and 240 available 960px variants in 377ms.
+- Lint passed from an exact temporary source copy with a fresh dependency install after the workspace dependency tree stalled on filesystem reads without producing an error.
+- `npm test`: pass — 30 unit tests, production build, and 3 rendered/API tests from that exact source copy.
+- Workspace `git diff --check`: pass.
+- Fresh diff review: APPROVE.
