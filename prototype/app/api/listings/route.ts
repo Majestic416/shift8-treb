@@ -149,7 +149,7 @@ export async function fetchPreferredImages(
     const parameters = new URLSearchParams({
       "$filter": `ResourceRecordKey eq '${key.replaceAll("'", "''")}'`,
       "$select": "ResourceRecordKey,MediaURL,Order,PreferredPhotoYN",
-      "$orderby": "PreferredPhotoYN desc,Order asc",
+      "$orderby": "Order",
       "$top": "100",
     });
     try {

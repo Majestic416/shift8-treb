@@ -90,7 +90,7 @@ test("live requests are constrained, timeout-bounded, strictly projected, and to
   assert.equal(calls[1].url.startsWith("https://query.ampre.ca/odata/Media?"), true);
   assert.match(decodeURIComponent(calls[0].url), /ContractStatus eq 'Available'/);
   assert.equal(new URL(calls[1].url).searchParams.get("$select"), "ResourceRecordKey,MediaURL,Order,PreferredPhotoYN");
-  assert.equal(new URL(calls[1].url).searchParams.get("$orderby"), "PreferredPhotoYN desc,Order asc");
+  assert.equal(new URL(calls[1].url).searchParams.get("$orderby"), "Order");
   assert.doesNotMatch(calls.map((call) => call.url).join(" "), new RegExp(secret));
   assert.doesNotMatch(JSON.stringify(result), /SecretCaption|PrivateRemarks|ShowingInstructions/);
   assert.deepEqual(Object.keys(result.listings[0]), ["id", "address", "price", "bedrooms", "bathrooms", "livingArea", "propertyType", "transactionType", "city", "description", "imageUrl", "status", "soldPrice", "soldDate", "originalListPrice", "daysOnMarket", "source"]);

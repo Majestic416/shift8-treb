@@ -79,3 +79,7 @@ The reviewer found that a closed row without `ClosePrice` could show list price 
 ## Phase 4 Diff Review 2 — APPROVE
 
 The reviewer approved the price-integrity fix and the final boundary/consent/photo implementation after a green lint, 28-unit-test, production-build, rendered-test, and diff-check gate.
+
+## Hosted Media Diagnostic Review — APPROVE
+
+After version 5 exposed AMPRE's HTTP 400 response to the lab's unsupported preferred-photo sort, the route was aligned to Northstar's accepted `$orderby=Order` contract while preserving local preferred-photo ranking. The reviewer approved the focused fix after the full green gate.
