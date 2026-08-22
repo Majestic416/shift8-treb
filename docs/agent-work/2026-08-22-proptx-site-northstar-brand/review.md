@@ -37,3 +37,11 @@ The reviewer found that variant metadata must be aggregated per physical photo b
 ## Diff Review 4 — APPROVE
 
 The fresh-context reviewer confirmed exact per-photo variant aggregation, the split-flag regression case, and a clean full lint/test/build/diff gate.
+
+## Phase 2 Plan Review — APPROVE
+
+The fresh-context reviewer approved six bounded per-listing Media pulls with independent failure handling and required preservation of the 128-character key guard and deterministic ordering.
+
+## Phase 2 Diff Review — APPROVE
+
+The fresh-context reviewer verified the six-request cap, parallel and independent failure behavior, exact projection/order/timeout, consent boundaries, secret handling, and the complete green test/build gate.

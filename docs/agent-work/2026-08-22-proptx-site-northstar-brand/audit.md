@@ -27,3 +27,11 @@
 ## Changelog Notes
 
 Northstar visual identity and preferred PropTx listing photos are now applied to the private WordPress-free lab. Listing and address consent remains fail-closed, and photo failure no longer downgrades live listing data.
+
+## Phase 2 Verification
+
+- Replaced the empty multi-listing Media batch with at most six parallel Shift8-style per-listing pulls.
+- Each pull is capped at 100 rows, preserves exact origin and key-length guards, and fails independently.
+- `npm run lint`: pass.
+- `npm test`: pass — 19 unit tests, production build, and 3 rendered/API tests.
+- New regression gates cover the six-request cap, consent-rejected key omission, apostrophe escaping, partial Media failure, and token non-disclosure.

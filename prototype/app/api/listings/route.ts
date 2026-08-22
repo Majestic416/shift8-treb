@@ -132,25 +132,29 @@ export async function fetchPreferredImages(
   fetchImplementation: typeof fetch,
   timeoutMs: number,
 ): Promise<Map<string, string>> {
-  const keys = listings.map((listing) => listing.id).filter((key) => key.length > 0 && key.length <= 128).slice(0, 12);
+  const keys = listings.map((listing) => listing.id).filter((key) => key.length > 0 && key.length <= 128).slice(0, 6);
   if (keys.length === 0) return new Map();
-  const keyFilter = keys.map((key) => `ResourceRecordKey eq '${key.replaceAll("'", "''")}'`).join(" or ");
-  const filter = `(${keyFilter})`;
-  const parameters = new URLSearchParams({
-    "$filter": filter,
-    "$select": "ResourceRecordKey,MediaURL,Order,PreferredPhotoYN",
-    "$orderby": "PreferredPhotoYN desc,Order asc",
-    "$top": "5000",
-  });
-  const response = await fetchImplementation(`${mediaBaseUrl.toString()}?${parameters.toString()}`, {
-    headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
-    cache: "no-store",
-    signal: AbortSignal.timeout(timeoutMs),
-  });
-  if (!response.ok) throw new Error("Media request failed");
-  const payload = await response.json() as { value?: unknown[] };
-  if (!Array.isArray(payload.value)) throw new Error("Malformed media response");
-  return selectPreferredImages(payload.value, keys);
+  const rowsByListing = await Promise.all(keys.map(async (key) => {
+    const parameters = new URLSearchParams({
+      "$filter": `ResourceRecordKey eq '${key.replaceAll("'", "''")}'`,
+      "$select": "ResourceRecordKey,MediaURL,Order,PreferredPhotoYN",
+      "$orderby": "PreferredPhotoYN desc,Order asc",
+      "$top": "100",
+    });
+    try {
+      const response = await fetchImplementation(`${mediaBaseUrl.toString()}?${parameters.toString()}`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        cache: "no-store",
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (!response.ok) return [];
+      const payload = await response.json() as { value?: unknown[] };
+      return Array.isArray(payload.value) ? payload.value : [];
+    } catch {
+      return [];
+    }
+  }));
+  return selectPreferredImages(rowsByListing.flat(), keys);
 }
 
 function demoPayload() {

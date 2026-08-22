@@ -95,7 +95,7 @@ test("media selection accepts only requested HTTPS rows and ranks preferred, ord
   assert.deepEqual([...result], [["T100", "https://images.example.test/rs:fit:1920:1440/preferred.jpg"]]);
 });
 
-test("media batching escapes apostrophes, is bounded, and omits rejected listing keys", async () => {
+test("per-listing Media pull escapes apostrophes, is bounded, and omits rejected listing keys", async () => {
   let mediaUrl = "";
   const validWithQuote = { ...validRaw, ListingKey: "T'100" };
   const rejected = { ...validRaw, ListingKey: "REJECTED-KEY", InternetEntireListingDisplayYN: false };
@@ -109,9 +109,41 @@ test("media batching escapes apostrophes, is bounded, and omits rejected listing
   }) as typeof fetch;
   const result = await fetchPublicListings({ PROPTX_IDX_TOKEN: secret }, fetchMock);
   assert.equal(result.mode, "live");
-  assert.match(new URL(mediaUrl).searchParams.get("$filter") ?? "", /^\(ResourceRecordKey eq 'T''100'\)/);
+  assert.equal(new URL(mediaUrl).searchParams.get("$filter"), "ResourceRecordKey eq 'T''100'");
   assert.doesNotMatch(mediaUrl, /REJECTED-KEY/);
-  assert.match(mediaUrl, /\$top=5000/);
+  assert.match(mediaUrl, /\$top=100/);
+});
+
+test("Media pulls are capped at six consent-eligible listings", async () => {
+  const mediaFilters: string[] = [];
+  const records = Array.from({ length: 9 }, (_, index) => ({ ...validRaw, ListingKey: `T${index}` }));
+  const fetchMock = (async (input: string | URL | Request) => {
+    const url = String(input);
+    if (!url.includes("/odata/Media")) return propertyResponse(records);
+    mediaFilters.push(new URL(url).searchParams.get("$filter") ?? "");
+    return Response.json({ value: [] });
+  }) as typeof fetch;
+  const result = await fetchPublicListings({ PROPTX_IDX_TOKEN: secret }, fetchMock);
+  assert.equal(result.mode, "live");
+  assert.equal(result.listings.length, 9);
+  assert.equal(mediaFilters.length, 6);
+  assert.deepEqual(mediaFilters, Array.from({ length: 6 }, (_, index) => `ResourceRecordKey eq 'T${index}'`));
+});
+
+test("one Media failure does not discard photos from another listing", async () => {
+  const second = { ...validRaw, ListingKey: "T200", UnparsedAddress: "200 Test Street" };
+  const fetchMock = (async (input: string | URL | Request) => {
+    const url = String(input);
+    if (!url.includes("/odata/Media")) return propertyResponse([validRaw, second]);
+    const filter = new URL(url).searchParams.get("$filter") ?? "";
+    return filter.includes("T100")
+      ? new Response("unavailable", { status: 503 })
+      : Response.json({ value: [mediaRow({ ResourceRecordKey: "T200", MediaURL: "https://images.example.test/second.jpg" })] });
+  }) as typeof fetch;
+  const result = await fetchPublicListings({ PROPTX_IDX_TOKEN: secret }, fetchMock);
+  assert.equal(result.mode, "live");
+  assert.equal(result.listings[0].imageUrl, null);
+  assert.equal(result.listings[1].imageUrl, "https://images.example.test/second.jpg");
 });
 
 test("Media 4xx and malformed responses preserve live listings with null images", async () => {

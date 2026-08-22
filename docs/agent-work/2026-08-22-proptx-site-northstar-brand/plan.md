@@ -37,3 +37,16 @@
 - `npm run build` succeeds.
 - Local preview returns HTTP 200 and is opened in the app browser.
 - Hosted deploy is `SUCCESS`, owner-only access remains unchanged, and authenticated Site/API checks succeed while anonymous checks remain 401.
+
+## Phase 2 — Private-Lab Photo Pull
+
+The production-style multi-listing Media request returned no photos in two hosted checks. For this private comparison lab, switch to the simpler Shift8 mechanism:
+
+1. Query Media separately for at most the first six consent-eligible listing keys.
+2. Run those requests in parallel, with exact endpoint allowlisting, escaped keys, a strict four-field projection, `$top=100`, and the existing timeout.
+3. Reuse the reviewed per-photo variant aggregation and allow each listing request to fail independently.
+4. Preserve live listing facts and placeholders for any request without a usable photo.
+5. Add regression coverage for the six-listing request cap, rejected-key omission, partial failure, and token non-disclosure.
+6. Deploy privately and require an authenticated hosted `withImage > 0` result before marking complete.
+
+Phase 2 files remain within the previously declared file list.

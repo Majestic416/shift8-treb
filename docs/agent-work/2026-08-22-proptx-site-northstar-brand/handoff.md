@@ -1,6 +1,6 @@
 # PropTx Site — Northstar Brand + Listing Photos
 
-Status: waiting
+Status: approved
 
 ## Objective
 
@@ -41,4 +41,4 @@ Overrides: none.
 
 ## Next Entrypoint
 
-Diagnose the live PropTx Media response without exposing listing details or credentials. Version 3 is deployed and returns 9 live listings but 0 non-null `imageUrl` values; do not call the photo work complete until the hosted count is nonzero or the upstream limitation is proven.
+Deploy the approved Phase 2 photo pull privately. Do not call the photo work complete until the authenticated hosted count is nonzero or the upstream limitation is proven.
