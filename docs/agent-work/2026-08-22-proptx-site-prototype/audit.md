@@ -25,4 +25,8 @@ Do not transplant: WordPress cron/post/media/template machinery; the plugin's qu
 - `git diff --check`: clean.
 - Production dependency audit: 0 vulnerabilities after React/RSC 19.2.8 update.
 - Outer-fork dry-run confirms the complete prototype, lockfile, and safe environment template are trackable; unintended nested starter Git metadata removed from the prototype and retained in a recoverable sibling backup.
-- Deployment/access verification: pending Review Diff and publish.
+- Credential-free version deployed first; Sites policy verified `custom`, owner role, exactly one allowed account, zero external visitors, and zero workspace/tenant groups.
+- Before credential attachment, anonymous `/` and `/api/listings` each returned 401.
+- PropTx IDX credential copied directly from the existing Northstar process environment into the Sites secret store; it was never written to the fork or printed.
+- Live environment revision 1 deployed successfully to `https://proptx-lab.majestic416.chatgpt.site`; post-deploy anonymous checks remain 401 for both page and API.
+- Temporary deployment archive and starter-only nested Git backup were moved to Trash after successful publish.

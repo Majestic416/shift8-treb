@@ -1,4 +1,4 @@
-Status: reviewing
+Status: done
 
 # PropTx Site Prototype
 
@@ -12,6 +12,8 @@ Fork `stardothosting/shift8-treb`, preserve the plugin as reference, and add a s
 - Working branch: `codex/proptx-site-prototype`
 - No production Northstar or BrokerBase code will be changed.
 - The prototype will live under `prototype/` and will not depend on WordPress.
+- Fork branch published: `Majestic416/shift8-treb`, `codex/proptx-site-prototype`.
+- Owner-only Site deployed: `https://proptx-lab.majestic416.chatgpt.site`.
 
 ## Crew
 
@@ -31,4 +33,4 @@ Fork `stardothosting/shift8-treb`, preserve the plugin as reference, and add a s
 
 ## Next entrypoint
 
-Review Diff round 2 SHIP. Publish a credential-free owner-only version, verify anonymous access is blocked for `/` and `/api/listings`, then attach the IDX secret and publish the live version.
+Task complete. Review Diff round 2 SHIP; credential-free version proved the owner-only gate; live IDX environment revision deployed successfully. Anonymous `/` and `/api/listings` both return 401 after the live deployment.
