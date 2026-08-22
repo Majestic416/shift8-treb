@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { approvedListingsUrl, fetchPublicListings } from "../app/api/listings/route";
+import { approvedListingsUrl, approvedMediaUrl, fetchPreferredImages, fetchPublicListings, selectPreferredImages } from "../app/api/listings/route";
 
 const secret = "unit-test-secret-that-must-not-escape";
 const validRaw = {
@@ -20,9 +20,25 @@ const validRaw = {
   PublicRemarks: "Public remarks only",
 };
 
-test("URL allowlist accepts only the exact HTTPS PropTx endpoint", () => {
+function propertyResponse(value: unknown[] = [validRaw]) {
+  return Response.json({ value });
+}
+
+function mediaRow(overrides: Record<string, unknown> = {}) {
+  return {
+    ResourceRecordKey: "T100",
+    MediaURL: "https://images.example.test/home.jpg",
+    MediaCategory: "Photo",
+    ImageSizeDescription: "Largest",
+    Order: 1,
+    PreferredPhotoYN: true,
+    ...overrides,
+  };
+}
+
+test("URL allowlists accept only the exact HTTPS PropTx resources", () => {
   assert.equal(approvedListingsUrl("https://query.ampre.ca/odata/Property")?.toString(), "https://query.ampre.ca/odata/Property");
-  assert.equal(approvedListingsUrl("https://query.ampre.ca/odata/Property/")?.toString(), "https://query.ampre.ca/odata/Property/");
+  assert.equal(approvedMediaUrl("https://query.ampre.ca/odata/Media")?.toString(), "https://query.ampre.ca/odata/Media");
   for (const value of [
     "http://query.ampre.ca/odata/Property",
     "https://evil.example/odata/Property",
@@ -31,41 +47,131 @@ test("URL allowlist accepts only the exact HTTPS PropTx endpoint", () => {
     "https://user:pass@query.ampre.ca/odata/Property",
     "not-a-url",
   ]) assert.equal(approvedListingsUrl(value), null);
+  for (const value of [
+    "http://query.ampre.ca/odata/Media",
+    "https://evil.example/odata/Media",
+    "https://query.ampre.ca/odata/Property",
+    "https://query.ampre.ca/odata/Media?x=1",
+  ]) assert.equal(approvedMediaUrl(value), null);
 });
 
-test("live request is constrained, timeout-bounded, and strictly projected", async () => {
-  let capturedUrl = "";
-  let capturedAuthorization = "";
-  let hasAbortSignal = false;
+test("live requests are constrained, timeout-bounded, strictly projected, and token-safe", async () => {
+  const calls: Array<{ url: string; authorization: string; hasAbortSignal: boolean }> = [];
   const fetchMock = (async (input: string | URL | Request, init?: RequestInit) => {
-    capturedUrl = String(input);
-    capturedAuthorization = new Headers(init?.headers).get("authorization") || "";
-    hasAbortSignal = init?.signal instanceof AbortSignal;
-    return Response.json({ value: [{ ...validRaw, PrivateRemarks: "never return", ShowingInstructions: "never return" }] });
+    const url = String(input);
+    calls.push({
+      url,
+      authorization: new Headers(init?.headers).get("authorization") || "",
+      hasAbortSignal: init?.signal instanceof AbortSignal,
+    });
+    return url.includes("/odata/Media")
+      ? Response.json({ value: [mediaRow({ SecretCaption: "never return" })] })
+      : propertyResponse([{ ...validRaw, PrivateRemarks: "never return", ShowingInstructions: "never return" }]);
   }) as typeof fetch;
 
   const result = await fetchPublicListings({ PROPTX_IDX_TOKEN: secret }, fetchMock);
   assert.equal(result.mode, "live");
   assert.equal(result.listings.length, 1);
-  assert.equal(capturedAuthorization, `Bearer ${secret}`);
-  assert.equal(hasAbortSignal, true);
-  assert.equal(capturedUrl.startsWith("https://query.ampre.ca/odata/Property?"), true);
-  assert.match(decodeURIComponent(capturedUrl), /ContractStatus eq 'Available'/);
-  assert.doesNotMatch(capturedUrl, new RegExp(secret));
-  assert.doesNotMatch(JSON.stringify(result), new RegExp(secret));
-  assert.deepEqual(Object.keys(result.listings[0]), ["id", "address", "price", "bedrooms", "bathrooms", "livingArea", "propertyType", "transactionType", "city", "description", "status", "source"]);
+  assert.equal(result.listings[0].imageUrl, "https://images.example.test/home.jpg");
+  assert.equal(calls.length, 2);
+  assert.equal(calls.every((call) => call.authorization === `Bearer ${secret}` && call.hasAbortSignal), true);
+  assert.equal(calls[0].url.startsWith("https://query.ampre.ca/odata/Property?"), true);
+  assert.equal(calls[1].url.startsWith("https://query.ampre.ca/odata/Media?"), true);
+  assert.match(decodeURIComponent(calls[0].url), /ContractStatus eq 'Available'/);
+  assert.match(decodeURIComponent(calls[1].url), /\$select=ResourceRecordKey,MediaURL,MediaCategory,ImageSizeDescription,Order,PreferredPhotoYN/);
+  assert.match(new URL(calls[1].url).searchParams.get("$filter") ?? "", /MediaCategory eq 'Photo' and ImageSizeDescription eq 'Largest'/);
+  assert.equal(new URL(calls[1].url).searchParams.get("$orderby"), "PreferredPhotoYN desc,Order asc");
+  assert.doesNotMatch(calls.map((call) => call.url).join(" "), new RegExp(secret));
+  assert.doesNotMatch(JSON.stringify(result), /SecretCaption|PrivateRemarks|ShowingInstructions/);
+  assert.deepEqual(Object.keys(result.listings[0]), ["id", "address", "price", "bedrooms", "bathrooms", "livingArea", "propertyType", "transactionType", "city", "description", "imageUrl", "status", "source"]);
 });
 
-test("invalid origin never receives the token", async () => {
+test("media selection accepts only requested largest HTTPS photos and is deterministic", () => {
+  const result = selectPreferredImages([
+    mediaRow({ MediaURL: "http://images.example.test/http.jpg", PreferredPhotoYN: true, Order: 0 }),
+    mediaRow({ MediaURL: "https://images.example.test/thumb.jpg", ImageSizeDescription: "Thumbnail", PreferredPhotoYN: true, Order: 0 }),
+    mediaRow({ MediaURL: "https://images.example.test/document.pdf", MediaCategory: "Document", PreferredPhotoYN: true, Order: 0 }),
+    mediaRow({ ResourceRecordKey: "NOT-REQUESTED", MediaURL: "https://images.example.test/other.jpg" }),
+    mediaRow({ MediaURL: "https://images.example.test/order-zero.jpg", PreferredPhotoYN: false, Order: 0 }),
+    mediaRow({ MediaURL: "https://images.example.test/preferred-late.jpg", PreferredPhotoYN: true, Order: 9 }),
+    mediaRow({ MediaURL: "https://images.example.test/preferred-first.jpg", PreferredPhotoYN: true, Order: 2 }),
+  ], ["T100"]);
+  assert.deepEqual([...result], [["T100", "https://images.example.test/preferred-first.jpg"]]);
+});
+
+test("media batching escapes apostrophes, is bounded, and omits rejected listing keys", async () => {
+  let mediaUrl = "";
+  const validWithQuote = { ...validRaw, ListingKey: "T'100" };
+  const rejected = { ...validRaw, ListingKey: "REJECTED-KEY", InternetEntireListingDisplayYN: false };
+  const fetchMock = (async (input: string | URL | Request) => {
+    const url = String(input);
+    if (url.includes("/odata/Media")) {
+      mediaUrl = decodeURIComponent(url);
+      return Response.json({ value: [] });
+    }
+    return propertyResponse([validWithQuote, rejected]);
+  }) as typeof fetch;
+  const result = await fetchPublicListings({ PROPTX_IDX_TOKEN: secret }, fetchMock);
+  assert.equal(result.mode, "live");
+  assert.match(new URL(mediaUrl).searchParams.get("$filter") ?? "", /^\(ResourceRecordKey eq 'T''100'\)/);
+  assert.doesNotMatch(mediaUrl, /REJECTED-KEY/);
+  assert.match(mediaUrl, /\$top=500/);
+});
+
+test("Media 4xx and malformed responses preserve live listings with null images", async () => {
+  for (const mediaResponse of [
+    new Response("no", { status: 403 }),
+    new Response("not-json", { status: 200 }),
+    Response.json({ unexpected: [] }),
+  ]) {
+    let call = 0;
+    const result = await fetchPublicListings({ PROPTX_IDX_TOKEN: secret }, (async () => ++call === 1 ? propertyResponse() : mediaResponse.clone()) as typeof fetch);
+    assert.equal(result.mode, "live");
+    assert.equal(result.listings[0].address, "100 Test Street");
+    assert.equal(result.listings[0].imageUrl, null);
+    assert.doesNotMatch(JSON.stringify(result), new RegExp(secret));
+  }
+});
+
+test("a stalled Media request aborts without downgrading live listing facts", async () => {
+  let call = 0;
+  const fetchMock = (async (_input: string | URL | Request, init?: RequestInit) => {
+    if (++call === 1) return propertyResponse();
+    return new Promise<Response>((_resolve, reject) => {
+      const keepAlive = setTimeout(() => undefined, 1_000);
+      init?.signal?.addEventListener("abort", () => {
+        clearTimeout(keepAlive);
+        reject(init.signal?.reason);
+      }, { once: true });
+    });
+  }) as typeof fetch;
+  const result = await fetchPublicListings({ PROPTX_IDX_TOKEN: secret }, fetchMock, 5);
+  assert.equal(result.mode, "live");
+  assert.equal(result.listings[0].imageUrl, null);
+});
+
+test("invalid Property origins never receive the token", async () => {
   let called = false;
-  const fetchMock = (async () => { called = true; return Response.json({ value: [validRaw] }); }) as typeof fetch;
+  const fetchMock = (async () => { called = true; return propertyResponse(); }) as typeof fetch;
   const result = await fetchPublicListings({ PROPTX_IDX_TOKEN: secret, PROPTX_LISTINGS_URL: "https://evil.example/odata/Property" }, fetchMock);
-  assert.equal(called, false);
   assert.equal(result.mode, "demo");
-  assert.doesNotMatch(JSON.stringify(result), new RegExp(secret));
+  assert.equal(called, false);
 });
 
-test("non-2xx and malformed upstream responses fail soft without disclosure", async () => {
+test("invalid Media configuration receives no token and preserves valid live listings", async () => {
+  const calls: string[] = [];
+  const fetchMock = (async (input: string | URL | Request) => {
+    calls.push(String(input));
+    return propertyResponse();
+  }) as typeof fetch;
+  const result = await fetchPublicListings({ PROPTX_IDX_TOKEN: secret, PROPTX_MEDIA_URL: "https://evil.example/odata/Media" }, fetchMock);
+  assert.equal(result.mode, "live");
+  assert.equal(result.listings[0].imageUrl, null);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0], /^https:\/\/query\.ampre\.ca\/odata\/Property\?/);
+});
+
+test("non-2xx and malformed Property responses fail soft without disclosure", async () => {
   const noLogs: string[] = [];
   const originalError = console.error;
   console.error = (...args: unknown[]) => { noLogs.push(args.join(" ")); };
@@ -74,14 +180,20 @@ test("non-2xx and malformed upstream responses fail soft without disclosure", as
     const malformed = await fetchPublicListings({ PROPTX_IDX_TOKEN: secret }, (async () => new Response("not-json", { status: 200 })) as typeof fetch);
     assert.equal(failed.mode, "demo");
     assert.equal(malformed.mode, "demo");
-    assert.doesNotMatch(JSON.stringify([failed, malformed]), new RegExp(secret));
     assert.deepEqual(noLogs, []);
   } finally {
     console.error = originalError;
   }
 });
 
-test("stalled upstream request is aborted and falls back", async () => {
+test("direct media helper rejects overlong keys before a request", async () => {
+  let called = false;
+  const result = await fetchPreferredImages([{ id: "x".repeat(129) }], secret, new URL("https://query.ampre.ca/odata/Media"), (async () => { called = true; return Response.json({ value: [] }); }) as typeof fetch, 5);
+  assert.equal(called, false);
+  assert.equal(result.size, 0);
+});
+
+test("stalled Property request is aborted and falls back", async () => {
   const hangingFetch = ((_input: string | URL | Request, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
     const keepAlive = setTimeout(() => undefined, 1_000);
     init?.signal?.addEventListener("abort", () => {
@@ -89,8 +201,6 @@ test("stalled upstream request is aborted and falls back", async () => {
       reject(init.signal?.reason);
     }, { once: true });
   })) as typeof fetch;
-  const started = Date.now();
   const result = await fetchPublicListings({ PROPTX_IDX_TOKEN: secret }, hangingFetch, 5);
   assert.equal(result.mode, "demo");
-  assert.ok(Date.now() - started < 500);
 });

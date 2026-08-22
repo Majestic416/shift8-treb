@@ -2,6 +2,7 @@ import { syntheticListings, toPublicListings } from "../../lib/listings";
 
 const APPROVED_ORIGIN = "https://query.ampre.ca";
 const APPROVED_PATH = "/odata/Property";
+const APPROVED_MEDIA_PATH = "/odata/Media";
 const SELECT_FIELDS = [
   "ListingKey",
   "UnparsedAddress",
@@ -24,15 +25,16 @@ type RouteEnvironment = {
   PROPTX_IDX_TOKEN?: string;
   PROPTX_ACCESS_TOKEN?: string;
   PROPTX_LISTINGS_URL?: string;
+  PROPTX_MEDIA_URL?: string;
 };
 
-export function approvedListingsUrl(value: string | undefined): URL | null {
+function approvedUrl(value: string | undefined, path: string): URL | null {
   try {
-    const url = new URL(value || `${APPROVED_ORIGIN}${APPROVED_PATH}`);
+    const url = new URL(value || `${APPROVED_ORIGIN}${path}`);
     if (
       url.protocol !== "https:" ||
       url.origin !== APPROVED_ORIGIN ||
-      url.pathname.replace(/\/$/, "") !== APPROVED_PATH ||
+      url.pathname.replace(/\/$/, "") !== path ||
       url.username ||
       url.password ||
       url.search ||
@@ -42,6 +44,99 @@ export function approvedListingsUrl(value: string | undefined): URL | null {
   } catch {
     return null;
   }
+}
+
+export function approvedListingsUrl(value: string | undefined): URL | null {
+  return approvedUrl(value, APPROVED_PATH);
+}
+
+export function approvedMediaUrl(value: string | undefined): URL | null {
+  return approvedUrl(value, APPROVED_MEDIA_PATH);
+}
+
+type RawMedia = {
+  ResourceRecordKey?: unknown;
+  MediaURL?: unknown;
+  MediaCategory?: unknown;
+  ImageSizeDescription?: unknown;
+  Order?: unknown;
+  PreferredPhotoYN?: unknown;
+};
+
+function safeImageUrl(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.username || url.password) return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+function mediaOrder(value: unknown): number {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim() !== "") {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return Number.MAX_SAFE_INTEGER;
+}
+
+export function selectPreferredImages(rows: unknown[], requestedKeys: string[]): Map<string, string> {
+  const requested = new Set(requestedKeys);
+  const grouped = new Map<string, Array<{ url: string; preferred: boolean; order: number; sequence: number }>>();
+
+  rows.forEach((value, sequence) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return;
+    const row = value as RawMedia;
+    const key = typeof row.ResourceRecordKey === "string" ? row.ResourceRecordKey : "";
+    const url = safeImageUrl(row.MediaURL);
+    if (
+      !requested.has(key) ||
+      row.MediaCategory !== "Photo" ||
+      row.ImageSizeDescription !== "Largest" ||
+      !url
+    ) return;
+    const candidates = grouped.get(key) ?? [];
+    candidates.push({ url, preferred: row.PreferredPhotoYN === true, order: mediaOrder(row.Order), sequence });
+    grouped.set(key, candidates);
+  });
+
+  const selected = new Map<string, string>();
+  for (const [key, candidates] of grouped) {
+    candidates.sort((a, b) => Number(b.preferred) - Number(a.preferred) || a.order - b.order || a.sequence - b.sequence);
+    selected.set(key, candidates[0].url);
+  }
+  return selected;
+}
+
+export async function fetchPreferredImages(
+  listings: Array<{ id: string }>,
+  token: string,
+  mediaBaseUrl: URL,
+  fetchImplementation: typeof fetch,
+  timeoutMs: number,
+): Promise<Map<string, string>> {
+  const keys = listings.map((listing) => listing.id).filter((key) => key.length > 0 && key.length <= 128).slice(0, 12);
+  if (keys.length === 0) return new Map();
+  const keyFilter = keys.map((key) => `ResourceRecordKey eq '${key.replaceAll("'", "''")}'`).join(" or ");
+  const filter = `(${keyFilter}) and MediaCategory eq 'Photo' and ImageSizeDescription eq 'Largest'`;
+  const parameters = new URLSearchParams({
+    "$filter": filter,
+    "$select": "ResourceRecordKey,MediaURL,MediaCategory,ImageSizeDescription,Order,PreferredPhotoYN",
+    "$orderby": "PreferredPhotoYN desc,Order asc",
+    "$top": "500",
+  });
+  const response = await fetchImplementation(`${mediaBaseUrl.toString()}?${parameters.toString()}`, {
+    headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+    cache: "no-store",
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!response.ok) throw new Error("Media request failed");
+  const payload = await response.json() as { value?: unknown[] };
+  if (!Array.isArray(payload.value)) throw new Error("Malformed media response");
+  return selectPreferredImages(payload.value, keys);
 }
 
 function demoPayload() {
@@ -55,6 +150,7 @@ export async function fetchPublicListings(
 ) {
   const token = environment.PROPTX_IDX_TOKEN || environment.PROPTX_ACCESS_TOKEN;
   const baseUrl = approvedListingsUrl(environment.PROPTX_LISTINGS_URL);
+  const mediaBaseUrl = approvedMediaUrl(environment.PROPTX_MEDIA_URL);
   if (!token || !baseUrl) return demoPayload();
 
   const filter = encodeURIComponent("StandardStatus eq 'Active' and ContractStatus eq 'Available'");
@@ -69,7 +165,14 @@ export async function fetchPublicListings(
     if (!response.ok) return demoPayload();
     const payload = await response.json() as { value?: unknown[] };
     const listings = toPublicListings(Array.isArray(payload.value) ? payload.value : [], 9);
-    return listings.length > 0 ? { mode: "live" as const, listings } : demoPayload();
+    if (listings.length === 0) return demoPayload();
+    if (!mediaBaseUrl) return { mode: "live" as const, listings };
+    try {
+      const images = await fetchPreferredImages(listings, token, mediaBaseUrl, fetchImplementation, timeoutMs);
+      return { mode: "live" as const, listings: listings.map((listing) => ({ ...listing, imageUrl: images.get(listing.id) ?? null })) };
+    } catch {
+      return { mode: "live" as const, listings };
+    }
   } catch {
     return demoPayload();
   }

@@ -13,15 +13,20 @@ async function render(pathname = "/") {
   );
 }
 
-test("server-renders the complete PropTx Lab shell", async () => {
+test("server-renders the complete Northstar PropTx Lab shell", async () => {
   const response = await render();
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
   const html = await response.text();
-  assert.match(html, /<title>PropTx Lab — Standalone Listing Explorer<\/title>/i);
-  assert.match(html, /Places with a point of view/);
-  assert.match(html, /The importer is a good reference/);
-  assert.match(html, /Synthetic preview/);
+  assert.match(html, /<title>Northstar PropTx Lab — Toronto Listing Explorer<\/title>/i);
+  assert.match(html, /Find your next home in Toronto/);
+  assert.match(html, /New on Northstar/);
+  assert.match(html, /PropTx plumbing/);
+  assert.match(html, /Private prototype/);
+  assert.match(html, /Forest Hill Real Estate Inc Brokerage Boutique/);
+  assert.match(html, /401-900 Yonge St/);
+  assert.match(html, /416-766-1600/);
+  assert.match(html, /northstar-logo\.png/);
   assert.match(html, /og:image/);
   assert.doesNotMatch(html, /codex-preview|react-loading-skeleton|Your site is taking shape/i);
 });
@@ -34,7 +39,7 @@ test("API falls back to a strict synthetic response without a credential", async
   assert.equal(json.mode, "demo");
   assert.ok(Array.isArray(json.listings));
   assert.ok(json.listings.length > 0);
-  assert.deepEqual(Object.keys(json.listings[0]), ["id", "address", "price", "bedrooms", "bathrooms", "livingArea", "propertyType", "transactionType", "city", "description", "status", "source"]);
+  assert.deepEqual(Object.keys(json.listings[0]), ["id", "address", "price", "bedrooms", "bathrooms", "livingArea", "propertyType", "transactionType", "city", "description", "imageUrl", "status", "source"]);
 });
 
 test("starter preview code and dependency are removed", async () => {

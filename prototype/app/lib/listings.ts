@@ -9,6 +9,7 @@ export const LISTING_RESPONSE_FIELDS = [
   "transactionType",
   "city",
   "description",
+  "imageUrl",
   "status",
   "source",
 ] as const;
@@ -24,6 +25,7 @@ export type PublicListing = {
   transactionType: string;
   city: string;
   description: string;
+  imageUrl: string | null;
   status: "Active";
   source: "proptx" | "synthetic";
 };
@@ -87,6 +89,7 @@ function normalizeListing(raw: RawListing): PublicListing | null {
     transactionType,
     city: text(raw.City) || "Toronto",
     description: text(raw.PublicRemarks).slice(0, 420),
+    imageUrl: null,
     status: "Active",
     source: "proptx",
   };
@@ -113,6 +116,7 @@ export const syntheticListings: PublicListing[] = [
     transactionType: "For Sale",
     city: "Toronto",
     description: "A wholly synthetic waterfront residence created for this interface preview.",
+    imageUrl: null,
     status: "Active",
     source: "synthetic",
   },
@@ -127,6 +131,7 @@ export const syntheticListings: PublicListing[] = [
     transactionType: "For Sale",
     city: "Toronto",
     description: "A fictional tree-lined family home used only to demonstrate the listing explorer.",
+    imageUrl: null,
     status: "Active",
     source: "synthetic",
   },
@@ -141,6 +146,7 @@ export const syntheticListings: PublicListing[] = [
     transactionType: "For Sale",
     city: "Toronto",
     description: "A fictional brick-and-beam loft used as safe placeholder content for the prototype.",
+    imageUrl: null,
     status: "Active",
     source: "synthetic",
   },
@@ -155,6 +161,7 @@ export const syntheticListings: PublicListing[] = [
     transactionType: "For Lease",
     city: "Toronto",
     description: "A synthetic rental record that exercises the lease filter without using listing data.",
+    imageUrl: null,
     status: "Active",
     source: "synthetic",
   },
