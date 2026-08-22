@@ -39,7 +39,7 @@ test("API falls back to a strict synthetic response without a credential", async
   assert.equal(json.mode, "demo");
   assert.ok(Array.isArray(json.listings));
   assert.ok(json.listings.length > 0);
-  assert.deepEqual(Object.keys(json.listings[0]), ["id", "address", "price", "bedrooms", "bathrooms", "livingArea", "propertyType", "transactionType", "city", "description", "imageUrl", "status", "source"]);
+  assert.deepEqual(Object.keys(json.listings[0]), ["id", "address", "price", "bedrooms", "bathrooms", "livingArea", "propertyType", "transactionType", "city", "description", "imageUrl", "status", "soldPrice", "soldDate", "originalListPrice", "daysOnMarket", "source"]);
 });
 
 test("starter preview code and dependency are removed", async () => {

@@ -36,3 +36,15 @@ Northstar visual identity and preferred PropTx listing photos are now applied to
 - `npm test`: pass — 19 unit tests, production build, and 3 rendered/API tests.
 - New regression gates cover the six-request cap, consent-rejected key omission, apostrophe escaping, partial Media failure, and token non-disclosure.
 - Hosted version 4 succeeded, but its sanitized authenticated check still returned `mode: live`, 9 listings, and 0 HTTPS image URLs. Request shape and batch size are ruled out; the remaining likely boundary is Media credential tier.
+- Michael explicitly approved Media-only reuse of Northstar's existing DLA credential in this owner-only lab on 2026-08-22. No raw credential value may be recorded in this packet.
+- Michael then explicitly requested and approved a separate VOW sold slice and reconfirmed the photo pull. The owner-only Site identity is the registered VOW viewer. The revised boundary is IDX for active Property, VOW for closed Property, and DLA-preferred authorization for Media only; raw credential values remain excluded from this packet.
+
+## Phase 4 Verification
+
+- Active Property uses only the IDX credential; VOW Property uses only the VOW credential; Media resolves dedicated Media, DLA, VOW, then IDX without crossing request classes.
+- VOW is called only after a successful nonempty IDX response, is capped at nine upstream and downstream, and enforces whole-listing/address consent before return or Media use.
+- Closed sales and leases are labeled separately. Rows without a positive close price are omitted so list price cannot be presented as the completed transaction price.
+- Media pulls are capped at six active plus six closed keys and fail independently.
+- `npm run lint`: pass.
+- `npm test`: pass — 28 unit tests, production build, and 3 rendered/API tests.
+- `git diff --check`: pass.

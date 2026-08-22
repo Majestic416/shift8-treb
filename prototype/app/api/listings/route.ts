@@ -1,4 +1,4 @@
-import { syntheticListings, toPublicListings } from "../../lib/listings";
+import { syntheticListings, toPublicListings, toVowListings } from "../../lib/listings";
 
 const APPROVED_ORIGIN = "https://query.ampre.ca";
 const APPROVED_PATH = "/odata/Property";
@@ -7,6 +7,7 @@ const SELECT_FIELDS = [
   "ListingKey",
   "UnparsedAddress",
   "ListPrice",
+  "LeaseAmount",
   "BedroomsTotal",
   "BathroomsTotalInteger",
   "LivingAreaRange",
@@ -20,10 +21,20 @@ const SELECT_FIELDS = [
   "InternetEntireListingDisplayYN",
   "InternetAddressDisplayYN",
 ];
+const VOW_SELECT_FIELDS = [
+  ...SELECT_FIELDS,
+  "ClosePrice",
+  "CloseDate",
+  "OriginalListPrice",
+  "DaysOnMarket",
+];
 
 type RouteEnvironment = {
   PROPTX_IDX_TOKEN?: string;
   PROPTX_ACCESS_TOKEN?: string;
+  PROPTX_VOW_TOKEN?: string;
+  PROPTX_DLA_TOKEN?: string;
+  PROPTX_MEDIA_TOKEN?: string;
   PROPTX_LISTINGS_URL?: string;
   PROPTX_MEDIA_URL?: string;
 };
@@ -161,39 +172,72 @@ function demoPayload() {
   return { mode: "demo" as const, listings: syntheticListings };
 }
 
-export async function fetchPublicListings(
-  environment: RouteEnvironment,
-  fetchImplementation: typeof fetch = fetch,
-  timeoutMs = 8_000,
-) {
-  const token = environment.PROPTX_IDX_TOKEN || environment.PROPTX_ACCESS_TOKEN;
-  const baseUrl = approvedListingsUrl(environment.PROPTX_LISTINGS_URL);
-  const mediaBaseUrl = approvedMediaUrl(environment.PROPTX_MEDIA_URL);
-  if (!token || !baseUrl) return demoPayload();
+function mediaToken(environment: RouteEnvironment, idxToken: string): string {
+  return environment.PROPTX_MEDIA_TOKEN
+    || environment.PROPTX_DLA_TOKEN
+    || environment.PROPTX_VOW_TOKEN
+    || idxToken;
+}
 
-  const filter = encodeURIComponent("StandardStatus eq 'Active' and ContractStatus eq 'Available'");
-  const url = `${baseUrl.toString()}?$top=36&$orderby=ModificationTimestamp desc&$filter=${filter}&$select=${SELECT_FIELDS.join(",")}`;
-
+async function fetchJsonValue(
+  url: string,
+  token: string,
+  fetchImplementation: typeof fetch,
+  timeoutMs: number,
+): Promise<unknown[] | null> {
   try {
     const response = await fetchImplementation(url, {
       headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
       cache: "no-store",
       signal: AbortSignal.timeout(timeoutMs),
     });
-    if (!response.ok) return demoPayload();
+    if (!response.ok) return null;
     const payload = await response.json() as { value?: unknown[] };
-    const listings = toPublicListings(Array.isArray(payload.value) ? payload.value : [], 9);
-    if (listings.length === 0) return demoPayload();
-    if (!mediaBaseUrl) return { mode: "live" as const, listings };
-    try {
-      const images = await fetchPreferredImages(listings, token, mediaBaseUrl, fetchImplementation, timeoutMs);
-      return { mode: "live" as const, listings: listings.map((listing) => ({ ...listing, imageUrl: images.get(listing.id) ?? null })) };
-    } catch {
-      return { mode: "live" as const, listings };
-    }
+    return Array.isArray(payload.value) ? payload.value : null;
   } catch {
-    return demoPayload();
+    return null;
   }
+}
+
+export async function fetchPublicListings(
+  environment: RouteEnvironment,
+  fetchImplementation: typeof fetch = fetch,
+  timeoutMs = 8_000,
+) {
+  const idxToken = environment.PROPTX_IDX_TOKEN || environment.PROPTX_ACCESS_TOKEN;
+  const baseUrl = approvedListingsUrl(environment.PROPTX_LISTINGS_URL);
+  const mediaBaseUrl = approvedMediaUrl(environment.PROPTX_MEDIA_URL);
+  if (!idxToken || !baseUrl) return demoPayload();
+
+  const filter = encodeURIComponent("StandardStatus eq 'Active' and ContractStatus eq 'Available'");
+  const url = `${baseUrl.toString()}?$top=36&$orderby=ModificationTimestamp desc&$filter=${filter}&$select=${SELECT_FIELDS.join(",")}`;
+  const idxRows = await fetchJsonValue(url, idxToken, fetchImplementation, timeoutMs);
+  if (!idxRows) return demoPayload();
+  const activeListings = toPublicListings(idxRows, 9);
+  if (activeListings.length === 0) return demoPayload();
+
+  let closedListings = [] as ReturnType<typeof toVowListings>;
+  if (environment.PROPTX_VOW_TOKEN) {
+    const vowFilter = encodeURIComponent("(StandardStatus eq 'Closed' or StandardStatus eq 'Sold')");
+    const vowUrl = `${baseUrl.toString()}?$top=9&$orderby=CloseDate desc,ModificationTimestamp desc&$filter=${vowFilter}&$select=${VOW_SELECT_FIELDS.join(",")}`;
+    const vowRows = await fetchJsonValue(vowUrl, environment.PROPTX_VOW_TOKEN, fetchImplementation, timeoutMs);
+    if (vowRows) closedListings = toVowListings(vowRows, 9);
+  }
+
+  const listings = [...activeListings, ...closedListings];
+  if (!mediaBaseUrl) return { mode: "live" as const, listings };
+  const resolvedMediaToken = mediaToken(environment, idxToken);
+  const [activeImages, closedImages] = await Promise.all([
+    fetchPreferredImages(activeListings, resolvedMediaToken, mediaBaseUrl, fetchImplementation, timeoutMs),
+    fetchPreferredImages(closedListings, resolvedMediaToken, mediaBaseUrl, fetchImplementation, timeoutMs),
+  ]);
+  return {
+    mode: "live" as const,
+    listings: listings.map((listing) => ({
+      ...listing,
+      imageUrl: activeImages.get(listing.id) ?? closedImages.get(listing.id) ?? null,
+    })),
+  };
 }
 
 export async function GET() {

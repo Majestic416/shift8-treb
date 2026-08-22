@@ -20,6 +20,19 @@ const validRaw = {
   PublicRemarks: "Public remarks only",
 };
 
+const validClosed = {
+  ...validRaw,
+  ListingKey: "S100",
+  StandardStatus: "Closed",
+  ContractStatus: "Unavailable",
+  UnparsedAddress: "200 Sold Street",
+  ListPrice: 899000,
+  ClosePrice: 875000,
+  CloseDate: "2026-08-01",
+  OriginalListPrice: 915000,
+  DaysOnMarket: 21,
+};
+
 function propertyResponse(value: unknown[] = [validRaw]) {
   return Response.json({ value });
 }
@@ -80,7 +93,130 @@ test("live requests are constrained, timeout-bounded, strictly projected, and to
   assert.equal(new URL(calls[1].url).searchParams.get("$orderby"), "PreferredPhotoYN desc,Order asc");
   assert.doesNotMatch(calls.map((call) => call.url).join(" "), new RegExp(secret));
   assert.doesNotMatch(JSON.stringify(result), /SecretCaption|PrivateRemarks|ShowingInstructions/);
-  assert.deepEqual(Object.keys(result.listings[0]), ["id", "address", "price", "bedrooms", "bathrooms", "livingArea", "propertyType", "transactionType", "city", "description", "imageUrl", "status", "source"]);
+  assert.deepEqual(Object.keys(result.listings[0]), ["id", "address", "price", "bedrooms", "bathrooms", "livingArea", "propertyType", "transactionType", "city", "description", "imageUrl", "status", "soldPrice", "soldDate", "originalListPrice", "daysOnMarket", "source"]);
+});
+
+test("IDX, VOW, and Media requests use separate credentials and bounded projections", async () => {
+  const idxSecret = "idx-secret";
+  const vowSecret = "vow-secret";
+  const mediaSecret = "media-secret";
+  const calls: Array<{ url: string; authorization: string }> = [];
+  const fetchMock = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    calls.push({ url, authorization: new Headers(init?.headers).get("authorization") || "" });
+    if (url.includes("/odata/Media")) {
+      const key = (new URL(url).searchParams.get("$filter") ?? "").includes("S100") ? "S100" : "T100";
+      return Response.json({ value: [mediaRow({ ResourceRecordKey: key, MediaURL: `https://images.example.test/${key}.jpg` })] });
+    }
+    const filter = new URL(url).searchParams.get("$filter") ?? "";
+    return filter.includes("Closed") ? propertyResponse([validClosed]) : propertyResponse();
+  }) as typeof fetch;
+
+  const result = await fetchPublicListings({
+    PROPTX_IDX_TOKEN: idxSecret,
+    PROPTX_VOW_TOKEN: vowSecret,
+    PROPTX_MEDIA_TOKEN: mediaSecret,
+  }, fetchMock);
+  assert.equal(result.mode, "live");
+  assert.deepEqual(result.listings.map((listing) => listing.status), ["Active", "Sold"]);
+  assert.equal(result.listings[1].soldPrice, 875000);
+  assert.equal(result.listings[1].soldDate, "2026-08-01");
+  assert.equal(calls[0].authorization, `Bearer ${idxSecret}`);
+  assert.equal(calls[1].authorization, `Bearer ${vowSecret}`);
+  assert.equal(calls.slice(2).every((call) => call.authorization === `Bearer ${mediaSecret}`), true);
+  assert.equal(new URL(calls[1].url).searchParams.get("$top"), "9");
+  assert.equal(new URL(calls[1].url).searchParams.get("$orderby"), "CloseDate desc,ModificationTimestamp desc");
+  assert.match(new URL(calls[1].url).searchParams.get("$select") ?? "", /ClosePrice,CloseDate,OriginalListPrice,DaysOnMarket/);
+  assert.doesNotMatch(calls.map((call) => call.url).join(" "), /idx-secret|vow-secret|media-secret/);
+});
+
+test("VOW consent rejection omits the row and its key from Media", async () => {
+  const mediaFilters: string[] = [];
+  const fetchMock = (async (input: string | URL | Request) => {
+    const url = String(input);
+    if (url.includes("/odata/Media")) {
+      mediaFilters.push(new URL(url).searchParams.get("$filter") ?? "");
+      return Response.json({ value: [] });
+    }
+    const filter = new URL(url).searchParams.get("$filter") ?? "";
+    return filter.includes("Closed")
+      ? propertyResponse([validClosed, { ...validClosed, ListingKey: "REJECTED-SOLD", InternetEntireListingDisplayYN: false }])
+      : propertyResponse();
+  }) as typeof fetch;
+  const result = await fetchPublicListings({ PROPTX_IDX_TOKEN: "idx", PROPTX_VOW_TOKEN: "vow", PROPTX_DLA_TOKEN: "dla" }, fetchMock);
+  assert.equal(result.listings.length, 2);
+  assert.equal(mediaFilters.length, 2);
+  assert.doesNotMatch(mediaFilters.join(" "), /REJECTED-SOLD/);
+});
+
+test("failed or empty IDX makes no VOW or Media request", async () => {
+  for (const idxResponse of [new Response("no", { status: 503 }), propertyResponse([])]) {
+    let calls = 0;
+    const result = await fetchPublicListings({
+      PROPTX_IDX_TOKEN: "idx",
+      PROPTX_VOW_TOKEN: "vow",
+      PROPTX_MEDIA_TOKEN: "media",
+    }, (async () => { calls += 1; return idxResponse.clone(); }) as typeof fetch);
+    assert.equal(result.mode, "demo");
+    assert.equal(calls, 1);
+  }
+});
+
+test("a VOW failure preserves active IDX listings and DLA photos", async () => {
+  const fetchMock = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    if (url.includes("/odata/Media")) {
+      assert.equal(new Headers(init?.headers).get("authorization"), "Bearer dla");
+      return Response.json({ value: [mediaRow()] });
+    }
+    return (new URL(url).searchParams.get("$filter") ?? "").includes("Closed")
+      ? new Response("unavailable", { status: 503 })
+      : propertyResponse();
+  }) as typeof fetch;
+  const result = await fetchPublicListings({ PROPTX_IDX_TOKEN: "idx", PROPTX_VOW_TOKEN: "vow", PROPTX_DLA_TOKEN: "dla" }, fetchMock);
+  assert.equal(result.mode, "live");
+  assert.equal(result.listings.length, 1);
+  assert.equal(result.listings[0].imageUrl, "https://images.example.test/home.jpg");
+});
+
+test("Media credential precedence is dedicated, then DLA, then VOW, then IDX", async () => {
+  const cases = [
+    [{ PROPTX_MEDIA_TOKEN: "dedicated", PROPTX_DLA_TOKEN: "dla", PROPTX_VOW_TOKEN: "vow" }, "dedicated"],
+    [{ PROPTX_DLA_TOKEN: "dla", PROPTX_VOW_TOKEN: "vow" }, "dla"],
+    [{ PROPTX_VOW_TOKEN: "vow" }, "vow"],
+    [{}, "idx"],
+  ] as const;
+  for (const [extra, expected] of cases) {
+    const mediaAuthorizations: string[] = [];
+    const fetchMock = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/odata/Media")) {
+        mediaAuthorizations.push(new Headers(init?.headers).get("authorization") || "");
+        return Response.json({ value: [] });
+      }
+      return (new URL(url).searchParams.get("$filter") ?? "").includes("Closed") ? propertyResponse([]) : propertyResponse();
+    }) as typeof fetch;
+    await fetchPublicListings({ PROPTX_IDX_TOKEN: "idx", ...extra }, fetchMock);
+    assert.equal(mediaAuthorizations[0], `Bearer ${expected}`);
+  }
+});
+
+test("photo pulls are capped at six active and six closed listings", async () => {
+  const mediaFilters: string[] = [];
+  const active = Array.from({ length: 9 }, (_, index) => ({ ...validRaw, ListingKey: `A${index}` }));
+  const closed = Array.from({ length: 9 }, (_, index) => ({ ...validClosed, ListingKey: `S${index}` }));
+  const fetchMock = (async (input: string | URL | Request) => {
+    const url = String(input);
+    if (url.includes("/odata/Media")) {
+      mediaFilters.push(new URL(url).searchParams.get("$filter") ?? "");
+      return Response.json({ value: [] });
+    }
+    return (new URL(url).searchParams.get("$filter") ?? "").includes("Closed") ? propertyResponse(closed) : propertyResponse(active);
+  }) as typeof fetch;
+  const result = await fetchPublicListings({ PROPTX_IDX_TOKEN: "idx", PROPTX_VOW_TOKEN: "vow", PROPTX_DLA_TOKEN: "dla" }, fetchMock);
+  assert.equal(result.listings.length, 18);
+  assert.equal(mediaFilters.length, 12);
+  assert.deepEqual(mediaFilters, [...Array.from({ length: 6 }, (_, index) => `ResourceRecordKey eq 'A${index}'`), ...Array.from({ length: 6 }, (_, index) => `ResourceRecordKey eq 'S${index}'`)]);
 });
 
 test("media selection accepts only requested HTTPS rows and ranks preferred, order, then resolution", () => {

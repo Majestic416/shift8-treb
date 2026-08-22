@@ -1,6 +1,6 @@
 # PropTx Site — Northstar Brand + Listing Photos
 
-Status: waiting
+Status: working
 
 ## Objective
 
@@ -38,7 +38,10 @@ Overrides: none.
 - Added a Northstar-style search hero, featured-home treatment, soft listing cards, and required brokerage attribution.
 - Added one batched, bounded PropTx Media query after listing-consent filtering, returning only a selected HTTPS `imageUrl`.
 - Added direct, no-referrer image rendering with placeholder fallback and a new 1200 x 630 private-lab social card.
+- Added a separately authenticated, nine-record VOW closed slice with sold-versus-leased classification, positive close-price validation, and consent enforcement.
+- Added DLA-preferred Media authorization for up to six active and six closed listing keys, with credentials isolated by request class.
+- Added a `Sold / leased (VOW)` interface filter and close price/date presentation.
 
 ## Next Entrypoint
 
-Phase 2 deployed successfully but the IDX credential still produced zero photo URLs. Await Michael's explicit approval to reuse Northstar's existing DLA credential for Media-only requests in this separate private lab.
+Transfer the approved VOW and Media secrets without disclosure, deploy the reviewed source, and require nonzero hosted closed and photo counts before completion.

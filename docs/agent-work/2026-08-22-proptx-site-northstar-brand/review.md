@@ -54,3 +54,28 @@ The fresh-context reviewer verified the six-request cap, parallel and independen
 - Expand the token precedence, fallback, invalid-origin, and non-disclosure test matrix.
 
 The plan is corrected and paused at the approval gate.
+
+## Phase 3 Plan Review 2 — APPROVE
+
+After Michael's explicit approval, the reviewer accepted the IDX-only Property boundary, DLA-preferred Media resolver, in-memory secret-transfer controls, and token-isolation test matrix.
+
+## Phase 4 Plan Review 1 — FIX FIRST
+
+- Bound VOW upstream and downstream and prohibit VOW/Media calls without a successful IDX result.
+- Apply whole-listing consent to VOW and omit rejected keys from Media.
+- Distinguish closed leases from sold transactions.
+- Record the owner-only VOW authority and extend non-disclosing transfer controls to both secrets.
+
+The plan was corrected for all findings.
+
+## Phase 4 Plan Review 2 — APPROVE
+
+The reviewer approved the capped, consented, separately authenticated VOW slice and DLA-preferred photo flow.
+
+## Phase 4 Diff Review 1 — FIX FIRST
+
+The reviewer found that a closed row without `ClosePrice` could show list price beneath a Sold/Leased label. Closed rows now require a positive close price, and the UI cannot fall back to asking price.
+
+## Phase 4 Diff Review 2 — APPROVE
+
+The reviewer approved the price-integrity fix and the final boundary/consent/photo implementation after a green lint, 28-unit-test, production-build, rendered-test, and diff-check gate.

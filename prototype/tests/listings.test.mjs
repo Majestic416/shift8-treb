@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { LISTING_RESPONSE_FIELDS, normalizedConsent, toPublicListings } from "../app/lib/listings.ts";
+import { LISTING_RESPONSE_FIELDS, normalizedConsent, toPublicListings, toVowListings } from "../app/lib/listings.ts";
 
 const valid = {
   ListingKey: "X100",
@@ -68,4 +68,50 @@ test("response cap is bounded at twelve", () => {
   const records = Array.from({ length: 30 }, (_, index) => ({ ...valid, ListingKey: `X${index}` }));
   assert.equal(toPublicListings(records, 99).length, 12);
   assert.equal(toPublicListings(records, 4).length, 4);
+});
+
+test("VOW normalization requires whole-listing consent and is capped at nine", () => {
+  const closed = {
+    ...valid,
+    StandardStatus: "Closed",
+    ClosePrice: 875000,
+    CloseDate: "2026-08-01",
+    OriginalListPrice: 899000,
+    DaysOnMarket: 18,
+  };
+  assert.deepEqual(toVowListings([{ ...closed, InternetEntireListingDisplayYN: false }]), []);
+  const records = Array.from({ length: 20 }, (_, index) => ({ ...closed, ListingKey: `S${index}` }));
+  assert.equal(toVowListings(records, 99).length, 9);
+  const [listing] = toVowListings(records);
+  assert.equal(listing.status, "Sold");
+  assert.equal(listing.soldPrice, 875000);
+  assert.equal(listing.soldDate, "2026-08-01");
+  assert.deepEqual(Object.keys(listing), [...LISTING_RESPONSE_FIELDS]);
+});
+
+test("a closed lease is labeled Leased and keeps monthly pricing semantics", () => {
+  const [listing] = toVowListings([{
+    ...valid,
+    StandardStatus: "Closed",
+    TransactionType: "For Lease",
+    LeaseAmount: 4200,
+    ClosePrice: 4100,
+    CloseDate: "2026-07-15",
+  }]);
+  assert.equal(listing.status, "Leased");
+  assert.equal(listing.price, 4200);
+  assert.equal(listing.soldPrice, 4100);
+});
+
+test("closed sale and lease rows without a valid close price are omitted", () => {
+  for (const transactionType of ["For Sale", "For Lease"]) {
+    for (const closePrice of [undefined, null, "", "not-a-price", 0, -1]) {
+      assert.deepEqual(toVowListings([{
+        ...valid,
+        StandardStatus: "Closed",
+        TransactionType: transactionType,
+        ClosePrice: closePrice,
+      }]), []);
+    }
+  }
 });

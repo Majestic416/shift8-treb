@@ -11,6 +11,10 @@ export const LISTING_RESPONSE_FIELDS = [
   "description",
   "imageUrl",
   "status",
+  "soldPrice",
+  "soldDate",
+  "originalListPrice",
+  "daysOnMarket",
   "source",
 ] as const;
 
@@ -26,7 +30,11 @@ export type PublicListing = {
   city: string;
   description: string;
   imageUrl: string | null;
-  status: "Active";
+  status: "Active" | "Sold" | "Leased";
+  soldPrice: number | null;
+  soldDate: string | null;
+  originalListPrice: number | null;
+  daysOnMarket: number | null;
   source: "proptx" | "synthetic";
 };
 
@@ -68,7 +76,7 @@ function publicAddress(raw: RawListing): string {
   return text(raw.UnparsedAddress) || "Address not provided";
 }
 
-function normalizeListing(raw: RawListing): PublicListing | null {
+function normalizeActiveListing(raw: RawListing): PublicListing | null {
   if (!eligibleForIdxDisplay(raw)) return null;
 
   const id = text(raw.ListingKey) || text(raw.ListingId);
@@ -91,6 +99,46 @@ function normalizeListing(raw: RawListing): PublicListing | null {
     description: text(raw.PublicRemarks).slice(0, 420),
     imageUrl: null,
     status: "Active",
+    soldPrice: null,
+    soldDate: null,
+    originalListPrice: null,
+    daysOnMarket: null,
+    source: "proptx",
+  };
+}
+
+function normalizeClosedListing(raw: RawListing): PublicListing | null {
+  const standardStatus = text(raw.StandardStatus).toLowerCase();
+  if (!['closed', 'sold'].includes(standardStatus)) return null;
+  if (normalizedConsent(raw.InternetEntireListingDisplayYN) !== true) return null;
+
+  const id = text(raw.ListingKey) || text(raw.ListingId);
+  if (!id) return null;
+  const transactionType = text(raw.TransactionType) || "For Sale";
+  const isLease = transactionType.toLowerCase().includes("lease");
+  const soldPrice = number(raw.ClosePrice) ?? number(raw.SoldPrice);
+  if (soldPrice === null || soldPrice <= 0) return null;
+  const price = isLease
+    ? number(raw.LeaseAmount) ?? number(raw.ListPrice)
+    : number(raw.ListPrice);
+
+  return {
+    id,
+    address: publicAddress(raw),
+    price: price ?? 0,
+    bedrooms: number(raw.BedroomsTotal),
+    bathrooms: number(raw.BathroomsTotalInteger),
+    livingArea: text(raw.LivingAreaRange) || (number(raw.LivingArea) ? `${number(raw.LivingArea)} sq ft` : null),
+    propertyType: text(raw.PropertySubType) || text(raw.PropertyType) || "Residential",
+    transactionType,
+    city: text(raw.City) || "Toronto",
+    description: text(raw.PublicRemarks).slice(0, 420),
+    imageUrl: null,
+    status: isLease ? "Leased" : "Sold",
+    soldPrice,
+    soldDate: text(raw.CloseDate) || text(raw.SoldDate) || null,
+    originalListPrice: number(raw.OriginalListPrice),
+    daysOnMarket: number(raw.DaysOnMarket),
     source: "proptx",
   };
 }
@@ -99,7 +147,16 @@ export function toPublicListings(rawListings: unknown[], limit = 9): PublicListi
   const safeLimit = Math.max(0, Math.min(12, Math.trunc(limit)));
   return rawListings
     .filter((item): item is RawListing => Boolean(item) && typeof item === "object" && !Array.isArray(item))
-    .map(normalizeListing)
+    .map(normalizeActiveListing)
+    .filter((item): item is PublicListing => item !== null)
+    .slice(0, safeLimit);
+}
+
+export function toVowListings(rawListings: unknown[], limit = 9): PublicListing[] {
+  const safeLimit = Math.max(0, Math.min(9, Math.trunc(limit)));
+  return rawListings
+    .filter((item): item is RawListing => Boolean(item) && typeof item === "object" && !Array.isArray(item))
+    .map(normalizeClosedListing)
     .filter((item): item is PublicListing => item !== null)
     .slice(0, safeLimit);
 }
@@ -118,6 +175,10 @@ export const syntheticListings: PublicListing[] = [
     description: "A wholly synthetic waterfront residence created for this interface preview.",
     imageUrl: null,
     status: "Active",
+    soldPrice: null,
+    soldDate: null,
+    originalListPrice: null,
+    daysOnMarket: null,
     source: "synthetic",
   },
   {
@@ -133,6 +194,10 @@ export const syntheticListings: PublicListing[] = [
     description: "A fictional tree-lined family home used only to demonstrate the listing explorer.",
     imageUrl: null,
     status: "Active",
+    soldPrice: null,
+    soldDate: null,
+    originalListPrice: null,
+    daysOnMarket: null,
     source: "synthetic",
   },
   {
@@ -148,6 +213,10 @@ export const syntheticListings: PublicListing[] = [
     description: "A fictional brick-and-beam loft used as safe placeholder content for the prototype.",
     imageUrl: null,
     status: "Active",
+    soldPrice: null,
+    soldDate: null,
+    originalListPrice: null,
+    daysOnMarket: null,
     source: "synthetic",
   },
   {
@@ -163,6 +232,10 @@ export const syntheticListings: PublicListing[] = [
     description: "A synthetic rental record that exercises the lease filter without using listing data.",
     imageUrl: null,
     status: "Active",
+    soldPrice: null,
+    soldDate: null,
+    originalListPrice: null,
+    daysOnMarket: null,
     source: "synthetic",
   },
 ];

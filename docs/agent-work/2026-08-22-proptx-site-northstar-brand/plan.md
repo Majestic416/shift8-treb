@@ -57,10 +57,26 @@ Phase 2 proved request shape and batch size are not the blocker: six independent
 
 1. Keep Property strictly on an IDX-equivalent credential (`PROPTX_IDX_TOKEN`, then the existing generic access-token compatibility path). DLA/VOW presence alone must never trigger a Property request.
 2. Resolve Media independently: dedicated `PROPTX_MEDIA_TOKEN`, then DLA, VOW, and finally the resolved IDX Property token. Higher-tier credentials may be used only for the six Media requests keyed from already consent-filtered IDX Property results.
-3. Stop for Michael's explicit approval before reusing Northstar's existing DLA credential in this separate private Site, and confirm the credential is entitled for this private lab use.
+3. Approval satisfied: Michael explicitly approved this cross-project reuse on 2026-08-22. Entitlement basis: the credential is already configured by Northstar for the same read-only PropTx Media operation; reuse is limited to the same operation in Michael's owner-only lab.
 4. After approval, transfer the value only inside one in-memory tool orchestration: it must not appear in shell arguments/history, direct tool output, screenshots, packet/audit text, logs, or fixtures. Record only the variable name, secret presence, environment revision, and sanitized response shape.
 5. Keep the same active/available/display-consent Property filters and the six bounded per-listing Media pulls.
 6. Test dedicated Media-token precedence, DLA/VOW Media fallbacks, IDX-only legacy behavior, no higher-tier Property fallback, invalid Media URL receiving no Media secret, and both token values absent from URLs, results, and captured logs.
 7. Deploy privately and require `mode: live`, 9 listings, and `withImage > 0` in a sanitized hosted shape check.
 
 Phase 3 touches only the previously declared route/test/packet files plus the private hosted environment configuration.
+
+## Phase 4 — VOW Sold Slice + DLA Photos
+
+Michael extended the private-lab comparison to include sold records and reconfirmed that live photos should be pulled.
+
+1. Preserve the active Property request on the IDX credential only. Only after a successful, nonempty IDX result, make a second independently fail-soft Property request using only `PROPTX_VOW_TOKEN`, filtered to `(StandardStatus eq 'Closed' or StandardStatus eq 'Sold')`, ordered newest close first, with `$top=9`, and projected to the existing safe listing fields plus `ClosePrice`, `CloseDate`, `OriginalListPrice`, and `DaysOnMarket`. The sold normalizer is also hard-capped at nine.
+2. Normalize VOW records separately and require `InternetEntireListingDisplayYN === true` before return or Media use. Sold price/date and days on market may appear only on closed VOW rows; active rows must never receive them. Continue withholding an address unless `InternetAddressDisplayYN` is explicitly true. A rejected VOW key must never enter a Media request.
+3. Model closed sale and lease outcomes distinctly: `Sold` for sale transactions and `Leased` for lease transactions, with matching card/filter labels and monthly-price suffix for leases. Add a closed-lease counterexample test so `Closed` is never blindly relabeled `Sold`.
+4. Return active IDX and closed VOW records together while keeping credentials and queries independent. A VOW failure preserves live IDX results. Missing, failed, or empty IDX returns the safe synthetic fallback and makes zero VOW or Media requests; VOW/DLA presence cannot impersonate IDX.
+5. Resolve photo authorization independently (`PROPTX_MEDIA_TOKEN`, then DLA, VOW, IDX). Use it only against the exact Media allowlist and only for consent-eligible keys returned by the bounded Property queries. Pull up to six active and six closed photos in parallel, preserving per-listing fail-soft behavior and returning only `imageUrl`.
+6. Add a distinct `Sold / leased (VOW)` filter and closed-card treatment. Closed cards show close price and date; active sale/lease filters exclude closed rows. Label live mode `IDX + VOW` so this remains a mechanism comparison rather than a production VOW portal.
+7. Extend tests for `$top` and normalizer caps, token separation, whole-listing rejection, rejected-key Media omission, sold-field isolation, partial VOW failure, zero VOW/Media calls without successful IDX, closed-lease handling, split Media cap, Media-token precedence/fallback, non-disclosure, and invalid-origin rejection.
+8. Approval and authority: Michael explicitly requested VOW sold data in this owner-only lab and confirmed approval to proceed. The single allowed Site identity is the registered viewer; VOW data remains behind that authentication boundary. Apply Phase 3's one-orchestration, non-disclosing transfer rules to both VOW and Media secrets, and record only names/presence/revision.
+9. Configure the owner-only Site with separate `PROPTX_VOW_TOKEN` and `PROPTX_MEDIA_TOKEN` secrets, deploy, and require a sanitized authenticated check with nonzero active, closed, and photo counts. Anonymous page/API access must remain 401.
+
+Phase 4 remains within the declared route, normalizer, UI, test, and packet files plus private hosted environment configuration.
