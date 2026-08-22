@@ -45,3 +45,12 @@ The fresh-context reviewer approved six bounded per-listing Media pulls with ind
 ## Phase 2 Diff Review — APPROVE
 
 The fresh-context reviewer verified the six-request cap, parallel and independent failure behavior, exact projection/order/timeout, consent boundaries, secret handling, and the complete green test/build gate.
+
+## Phase 3 Plan Review 1 — FIX FIRST
+
+- Keep Property strictly on IDX-equivalent credentials; never fall back to VOW/DLA.
+- Require explicit approval and entitlement confirmation before cross-project DLA-secret reuse.
+- Define a non-disclosing in-memory transfer procedure.
+- Expand the token precedence, fallback, invalid-origin, and non-disclosure test matrix.
+
+The plan is corrected and paused at the approval gate.

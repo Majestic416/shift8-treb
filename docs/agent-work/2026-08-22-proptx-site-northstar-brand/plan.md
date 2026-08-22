@@ -50,3 +50,17 @@ The production-style multi-listing Media request returned no photos in two hoste
 6. Deploy privately and require an authenticated hosted `withImage > 0` result before marking complete.
 
 Phase 2 files remain within the previously declared file list.
+
+## Phase 3 — Separate Private Media Credential
+
+Phase 2 proved request shape and batch size are not the blocker: six independent hosted Media requests still returned no photo URLs with the lab's IDX credential. Northstar's production resolver deliberately prefers DLA, then VOW, then IDX for Media.
+
+1. Keep Property strictly on an IDX-equivalent credential (`PROPTX_IDX_TOKEN`, then the existing generic access-token compatibility path). DLA/VOW presence alone must never trigger a Property request.
+2. Resolve Media independently: dedicated `PROPTX_MEDIA_TOKEN`, then DLA, VOW, and finally the resolved IDX Property token. Higher-tier credentials may be used only for the six Media requests keyed from already consent-filtered IDX Property results.
+3. Stop for Michael's explicit approval before reusing Northstar's existing DLA credential in this separate private Site, and confirm the credential is entitled for this private lab use.
+4. After approval, transfer the value only inside one in-memory tool orchestration: it must not appear in shell arguments/history, direct tool output, screenshots, packet/audit text, logs, or fixtures. Record only the variable name, secret presence, environment revision, and sanitized response shape.
+5. Keep the same active/available/display-consent Property filters and the six bounded per-listing Media pulls.
+6. Test dedicated Media-token precedence, DLA/VOW Media fallbacks, IDX-only legacy behavior, no higher-tier Property fallback, invalid Media URL receiving no Media secret, and both token values absent from URLs, results, and captured logs.
+7. Deploy privately and require `mode: live`, 9 listings, and `withImage > 0` in a sanitized hosted shape check.
+
+Phase 3 touches only the previously declared route/test/packet files plus the private hosted environment configuration.

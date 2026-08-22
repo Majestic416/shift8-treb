@@ -35,3 +35,4 @@ Northstar visual identity and preferred PropTx listing photos are now applied to
 - `npm run lint`: pass.
 - `npm test`: pass — 19 unit tests, production build, and 3 rendered/API tests.
 - New regression gates cover the six-request cap, consent-rejected key omission, apostrophe escaping, partial Media failure, and token non-disclosure.
+- Hosted version 4 succeeded, but its sanitized authenticated check still returned `mode: live`, 9 listings, and 0 HTTPS image URLs. Request shape and batch size are ruled out; the remaining likely boundary is Media credential tier.

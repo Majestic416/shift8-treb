@@ -1,6 +1,6 @@
 # PropTx Site — Northstar Brand + Listing Photos
 
-Status: approved
+Status: waiting
 
 ## Objective
 
@@ -41,4 +41,4 @@ Overrides: none.
 
 ## Next Entrypoint
 
-Deploy the approved Phase 2 photo pull privately. Do not call the photo work complete until the authenticated hosted count is nonzero or the upstream limitation is proven.
+Phase 2 deployed successfully but the IDX credential still produced zero photo URLs. Await Michael's explicit approval to reuse Northstar's existing DLA credential for Media-only requests in this separate private lab.
