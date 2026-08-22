@@ -57,8 +57,6 @@ export function approvedMediaUrl(value: string | undefined): URL | null {
 type RawMedia = {
   ResourceRecordKey?: unknown;
   MediaURL?: unknown;
-  MediaCategory?: unknown;
-  ImageSizeDescription?: unknown;
   Order?: unknown;
   PreferredPhotoYN?: unknown;
 };
@@ -83,29 +81,45 @@ function mediaOrder(value: unknown): number {
   return Number.MAX_SAFE_INTEGER;
 }
 
+function imageVariantSize(url: string): number {
+  const match = url.match(/rs:fit:(\d+):\d+/);
+  return match ? Number(match[1]) : Number.MAX_SAFE_INTEGER;
+}
+
 export function selectPreferredImages(rows: unknown[], requestedKeys: string[]): Map<string, string> {
   const requested = new Set(requestedKeys);
-  const grouped = new Map<string, Array<{ url: string; preferred: boolean; order: number; sequence: number }>>();
+  type PhotoCandidate = { url: string; preferred: boolean; order: number; size: number; sequence: number };
+  const grouped = new Map<string, Map<string, PhotoCandidate>>();
 
   rows.forEach((value, sequence) => {
     if (!value || typeof value !== "object" || Array.isArray(value)) return;
     const row = value as RawMedia;
     const key = typeof row.ResourceRecordKey === "string" ? row.ResourceRecordKey : "";
     const url = safeImageUrl(row.MediaURL);
-    if (
-      !requested.has(key) ||
-      row.MediaCategory !== "Photo" ||
-      row.ImageSizeDescription !== "Largest" ||
-      !url
-    ) return;
-    const candidates = grouped.get(key) ?? [];
-    candidates.push({ url, preferred: row.PreferredPhotoYN === true, order: mediaOrder(row.Order), sequence });
-    grouped.set(key, candidates);
+    if (!requested.has(key) || !url) return;
+    const photos = grouped.get(key) ?? new Map<string, PhotoCandidate>();
+    const basePath = url.substring(url.lastIndexOf("/"));
+    const size = imageVariantSize(url);
+    const order = mediaOrder(row.Order);
+    const preferred = row.PreferredPhotoYN === true;
+    const existing = photos.get(basePath);
+    if (!existing) {
+      photos.set(basePath, { url, preferred, order, size, sequence });
+    } else {
+      if (size > existing.size) {
+        existing.url = url;
+        existing.size = size;
+      }
+      existing.preferred ||= preferred;
+      existing.order = Math.min(existing.order, order);
+    }
+    grouped.set(key, photos);
   });
 
   const selected = new Map<string, string>();
-  for (const [key, candidates] of grouped) {
-    candidates.sort((a, b) => Number(b.preferred) - Number(a.preferred) || a.order - b.order || a.sequence - b.sequence);
+  for (const [key, photos] of grouped) {
+    const candidates = [...photos.values()];
+    candidates.sort((a, b) => Number(b.preferred) - Number(a.preferred) || a.order - b.order || b.size - a.size || a.sequence - b.sequence);
     selected.set(key, candidates[0].url);
   }
   return selected;
@@ -121,12 +135,12 @@ export async function fetchPreferredImages(
   const keys = listings.map((listing) => listing.id).filter((key) => key.length > 0 && key.length <= 128).slice(0, 12);
   if (keys.length === 0) return new Map();
   const keyFilter = keys.map((key) => `ResourceRecordKey eq '${key.replaceAll("'", "''")}'`).join(" or ");
-  const filter = `(${keyFilter}) and MediaCategory eq 'Photo' and ImageSizeDescription eq 'Largest'`;
+  const filter = `(${keyFilter})`;
   const parameters = new URLSearchParams({
     "$filter": filter,
-    "$select": "ResourceRecordKey,MediaURL,MediaCategory,ImageSizeDescription,Order,PreferredPhotoYN",
+    "$select": "ResourceRecordKey,MediaURL,Order,PreferredPhotoYN",
     "$orderby": "PreferredPhotoYN desc,Order asc",
-    "$top": "500",
+    "$top": "5000",
   });
   const response = await fetchImplementation(`${mediaBaseUrl.toString()}?${parameters.toString()}`, {
     headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },

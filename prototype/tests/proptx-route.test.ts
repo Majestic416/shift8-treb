@@ -28,8 +28,6 @@ function mediaRow(overrides: Record<string, unknown> = {}) {
   return {
     ResourceRecordKey: "T100",
     MediaURL: "https://images.example.test/home.jpg",
-    MediaCategory: "Photo",
-    ImageSizeDescription: "Largest",
     Order: 1,
     PreferredPhotoYN: true,
     ...overrides,
@@ -78,25 +76,23 @@ test("live requests are constrained, timeout-bounded, strictly projected, and to
   assert.equal(calls[0].url.startsWith("https://query.ampre.ca/odata/Property?"), true);
   assert.equal(calls[1].url.startsWith("https://query.ampre.ca/odata/Media?"), true);
   assert.match(decodeURIComponent(calls[0].url), /ContractStatus eq 'Available'/);
-  assert.match(decodeURIComponent(calls[1].url), /\$select=ResourceRecordKey,MediaURL,MediaCategory,ImageSizeDescription,Order,PreferredPhotoYN/);
-  assert.match(new URL(calls[1].url).searchParams.get("$filter") ?? "", /MediaCategory eq 'Photo' and ImageSizeDescription eq 'Largest'/);
+  assert.equal(new URL(calls[1].url).searchParams.get("$select"), "ResourceRecordKey,MediaURL,Order,PreferredPhotoYN");
   assert.equal(new URL(calls[1].url).searchParams.get("$orderby"), "PreferredPhotoYN desc,Order asc");
   assert.doesNotMatch(calls.map((call) => call.url).join(" "), new RegExp(secret));
   assert.doesNotMatch(JSON.stringify(result), /SecretCaption|PrivateRemarks|ShowingInstructions/);
   assert.deepEqual(Object.keys(result.listings[0]), ["id", "address", "price", "bedrooms", "bathrooms", "livingArea", "propertyType", "transactionType", "city", "description", "imageUrl", "status", "source"]);
 });
 
-test("media selection accepts only requested largest HTTPS photos and is deterministic", () => {
+test("media selection accepts only requested HTTPS rows and ranks preferred, order, then resolution", () => {
   const result = selectPreferredImages([
     mediaRow({ MediaURL: "http://images.example.test/http.jpg", PreferredPhotoYN: true, Order: 0 }),
-    mediaRow({ MediaURL: "https://images.example.test/thumb.jpg", ImageSizeDescription: "Thumbnail", PreferredPhotoYN: true, Order: 0 }),
-    mediaRow({ MediaURL: "https://images.example.test/document.pdf", MediaCategory: "Document", PreferredPhotoYN: true, Order: 0 }),
     mediaRow({ ResourceRecordKey: "NOT-REQUESTED", MediaURL: "https://images.example.test/other.jpg" }),
     mediaRow({ MediaURL: "https://images.example.test/order-zero.jpg", PreferredPhotoYN: false, Order: 0 }),
-    mediaRow({ MediaURL: "https://images.example.test/preferred-late.jpg", PreferredPhotoYN: true, Order: 9 }),
-    mediaRow({ MediaURL: "https://images.example.test/preferred-first.jpg", PreferredPhotoYN: true, Order: 2 }),
+    mediaRow({ MediaURL: "https://images.example.test/rs:fit:240:180/preferred.jpg", PreferredPhotoYN: true, Order: 2 }),
+    mediaRow({ MediaURL: "https://images.example.test/rs:fit:1920:1440/preferred.jpg", PreferredPhotoYN: false, Order: 4 }),
+    mediaRow({ MediaURL: "https://images.example.test/rs:fit:1920:1440/preferred-late.jpg", PreferredPhotoYN: true, Order: 9 }),
   ], ["T100"]);
-  assert.deepEqual([...result], [["T100", "https://images.example.test/preferred-first.jpg"]]);
+  assert.deepEqual([...result], [["T100", "https://images.example.test/rs:fit:1920:1440/preferred.jpg"]]);
 });
 
 test("media batching escapes apostrophes, is bounded, and omits rejected listing keys", async () => {
@@ -115,7 +111,7 @@ test("media batching escapes apostrophes, is bounded, and omits rejected listing
   assert.equal(result.mode, "live");
   assert.match(new URL(mediaUrl).searchParams.get("$filter") ?? "", /^\(ResourceRecordKey eq 'T''100'\)/);
   assert.doesNotMatch(mediaUrl, /REJECTED-KEY/);
-  assert.match(mediaUrl, /\$top=500/);
+  assert.match(mediaUrl, /\$top=5000/);
 });
 
 test("Media 4xx and malformed responses preserve live listings with null images", async () => {

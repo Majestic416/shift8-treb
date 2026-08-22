@@ -4,7 +4,7 @@
 
 - `PublicListing` now carries only one optional `imageUrl`; raw Media rows are never returned.
 - Media is requested only for consent-eligible listing keys from the exact `query.ampre.ca/odata/Media` resource.
-- Rows must be requested-key, `Photo`, `Largest`, and HTTPS. Selection is preferred-first, then ascending `Order`, then feed order.
+- Rows must be requested-key and HTTPS. Selection follows Northstar's production Media contract: preferred-first, then ascending `Order`, then highest detected URL resolution, then feed order.
 - Media errors preserve live listing facts with null images.
 - The user interface uses Northstar's canonical logo plus Outfit/Instrument Serif, `#faf9f6`, `#1b4332`, and `#b45309`.
 
@@ -21,6 +21,7 @@
 - Social preview: valid 1200 x 630 PNG.
 - Site access pre-deploy: owner-only custom policy; one allowed account, zero groups, zero external visitors.
 - A transient full-disk error interrupted one rebuild after the fixes. Stopping the preview released space; the complete test/build gate then passed cleanly.
+- Hosted version 2 returned 9 live listings but 0 images. That proved `MediaCategory` / `ImageSizeDescription` was not a viable live projection for this feed; the implementation was corrected to mirror Northstar's URL-variant Media selection and must be redeployed before completion.
 
 ## Changelog Notes
 

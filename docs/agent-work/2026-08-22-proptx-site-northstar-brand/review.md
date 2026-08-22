@@ -25,3 +25,15 @@ All three findings were corrected; a fresh follow-up verdict is required.
 ## Diff Review 2 — APPROVE
 
 The fresh-context reviewer verified all three corrections, reran lint/tests/build/diff checks, and found no remaining concrete issue.
+
+## Hosted Verification Follow-up
+
+Version 2 returned live listings but no images. The code used stricter Media fields than Northstar's proven production client. The same-scope implementation now mirrors Northstar's four-field Media projection and URL-resolution ranking; a fresh diff review is required after verification.
+
+## Diff Review 3 — FIX FIRST
+
+The reviewer found that variant metadata must be aggregated per physical photo before final selection. The implementation now mirrors Northstar exactly: variants group by their final URL path segment, retain the highest-resolution URL, inherit any preferred flag and minimum order, then compete at the photo level. A split-flag regression case covers the production edge case.
+
+## Diff Review 4 — APPROVE
+
+The fresh-context reviewer confirmed exact per-photo variant aggregation, the split-flag regression case, and a clean full lint/test/build/diff gate.
