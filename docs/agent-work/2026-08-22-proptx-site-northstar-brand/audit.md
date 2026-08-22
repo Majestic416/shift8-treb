@@ -63,3 +63,7 @@ Northstar visual identity and preferred PropTx listing photos are now applied to
 - `npm test`: pass — 30 unit tests, production build, and 3 rendered/API tests from that exact source copy.
 - Workspace `git diff --check`: pass.
 - Fresh diff review: APPROVE.
+- Hosted Site version 8 deployed successfully with the same owner-only policy and environment revision.
+- Sanitized authenticated shape: `mode: live`, 18 total, 9 active, 9 closed, 12 HTTPS images; all 12 selected URLs are 960px `rs:fit` variants.
+- Three warm authenticated requests took 1.463s, 1.567s, and 1.719s; median 1.567s versus the 2.049s baseline (about 23.5% lower).
+- Anonymous page and API checks both remain 401.

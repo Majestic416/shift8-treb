@@ -1,6 +1,6 @@
 # PropTx Site — Northstar Brand + Listing Photos
 
-Status: working
+Status: completed
 
 ## Objective
 
@@ -44,4 +44,4 @@ Overrides: none.
 
 ## Next Entrypoint
 
-Phase 5: improve photo loading without changing the feed/privacy boundary. A sanitized sample showed the selected 3840px variant at about 1.7 MB versus about 153 KB for its 960px variant, while the route also waits on 12 separate Media calls. Implement one bounded batch plus 960px variant selection, then redeploy and verify.
+Phase 5 completed on Site version 8. The route now uses one bounded Media batch, all 12 live photos select 960px variants, and the warm authenticated API median improved from 2.049s to 1.567s. The Site still returns 9 active plus 9 closed rows, and anonymous page/API access remains 401.
