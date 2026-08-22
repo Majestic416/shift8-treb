@@ -50,3 +50,7 @@ Northstar visual identity and preferred PropTx listing photos are now applied to
 - `git diff --check`: pass.
 - Hosted version 5 confirmed 9 active and 9 closed VOW rows but zero images. A sanitized direct probe proved the DLA credential returns 80 HTTPS Media rows for a sampled active key; the same probe reproduced HTTP 400 only when the lab added `PreferredPhotoYN desc` to `$orderby`. The route now uses Northstar's accepted `$orderby=Order` and retains local preferred-photo ranking.
 - A follow-up exact-shape probe isolated a second rejection: `URLSearchParams` encoded OData option names as `%24filter` / `%24orderby` and AMPRE returned 400, while literal `$filter` / `$orderby=Order` returned 200 with the same 80 rows. The route now preserves literal dollar-prefixed option names and encodes only the filter expression.
+- Hosted Site version 7 deployed successfully from commit `e8b94a106ebfa59fd8621d84c1dac347421d8900` with environment revision 2.
+- Sanitized authenticated shape: `mode: live`, 18 total, 9 active, 2 sold, 7 leased, 12 with HTTPS images.
+- Runtime secrets `PROPTX_IDX_TOKEN`, `PROPTX_VOW_TOKEN`, and `PROPTX_MEDIA_TOKEN` are present and redacted.
+- Access remains owner-only custom: one allowed account, zero groups, zero external visitors. Anonymous page and API checks both return 401.

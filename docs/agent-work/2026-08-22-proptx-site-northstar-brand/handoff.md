@@ -1,6 +1,6 @@
 # PropTx Site — Northstar Brand + Listing Photos
 
-Status: working
+Status: completed
 
 ## Objective
 
@@ -44,4 +44,4 @@ Overrides: none.
 
 ## Next Entrypoint
 
-Transfer the approved VOW and Media secrets without disclosure, deploy the reviewed source, and require nonzero hosted closed and photo counts before completion.
+Completed on Site version 7. The owner-only live API returns 9 active IDX rows, 2 sold plus 7 leased VOW rows, and 12 listings with HTTPS photos. Anonymous page and API requests remain 401.
